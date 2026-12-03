@@ -128,3 +128,7 @@ To start fresh with a previously synced website, use **Remove** on that entry un
 Demo chat is disabled by default. Use `DEMO_MODE=true` for a dedicated demo deployment, or `PUBLIC_DEMO_CHAT=true` to explicitly expose the public demo in a workspace deployment. Use a dedicated demo deployment with a separate Gemini project if you need to isolate quota. The built-in rate limits are per process. Configure shared rate limits at your reverse proxy or gateway for multi-instance deployments, including IP-based sign-in limits. Cap request bodies at the proxy, with a larger limit on routes that accept Excel imports.
 
 Set `WEBSITE_SYNC_WORKER=true` on the app to dispatch website syncs through PostgreSQL. Run `node --import tsx scripts/website-sync-worker.ts` under your process supervisor with the same database and provider environment. Install `tsx` in the worker runtime. The worker claims queued sources and retries interrupted syncs. Existing installations can retain the in-process sync mode by leaving the setting unset.
+
+### Vercel analytics and performance
+
+Enable **Analytics** and **Speed Insights** in the Vercel project dashboard, then redeploy. The root layout loads both integrations on Vercel. If the Speed Insights setup screen gives you a project-specific script URL, set `VERCEL_SPEED_INSIGHTS_SCRIPT_PATH` to that path, including `/script.js`, before redeploying.
