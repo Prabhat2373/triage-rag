@@ -1,8 +1,7 @@
-import { embed, embedMany } from 'ai';
-import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { embed } from 'ai';
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { tickets } from '@/db/schema';
-import { sanitizeText } from '@/features/privacy/redact';
 import { getGoogleProvider } from '../models/providers/google';
 import { incidentEvidenceFields, redactSource } from './evidence';
 import { selectRelevantEvidence } from './relevance';
@@ -10,7 +9,6 @@ import { incidentKeywordRanking } from './keyword-ranking';
 
 const embeddingId = 'gemini-embedding-001';
 const dimensions = 768;
-const backfillLimit = 12;
 
 export async function retrieveGeminiIncidents(orgId: number, query: string, signal: AbortSignal) {
   const startedAt = Date.now();
@@ -21,36 +19,13 @@ export async function retrieveGeminiIncidents(orgId: number, query: string, sign
   // Cloud indexing sends incident text to Google. Enable it explicitly.
   if (process.env.GEMINI_INDEX_INCIDENTS === 'true') {
     try {
-      const pending = await db.select({ ...incidentEvidenceFields, id: tickets.id }).from(tickets)
-        .where(and(workspace, isNull(tickets.geminiEmbedding)))
-        .orderBy(desc(rank), desc(tickets.createdAt), desc(tickets.id)).limit(backfillLimit);
       const model = getGoogleProvider().embedding(embeddingId);
-      const abortSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
-      const [queryResult, backfillResult] = await Promise.all([
-        embed({ model, value: query, abortSignal, maxRetries: 0, providerOptions: {
-          google: { outputDimensionality: dimensions, taskType: 'RETRIEVAL_QUERY' },
-        } }),
-        pending.length ? embedMany({
-          model,
-          values: pending.map(({ title, symptom, resolution }) =>
-            sanitizeText(`Title: ${title}\nSymptom: ${symptom}\nResolution: ${resolution}`).sanitized),
-          abortSignal, maxRetries: 0, providerOptions: {
-            google: { outputDimensionality: dimensions, taskType: 'RETRIEVAL_DOCUMENT' },
-          },
-        }) : Promise.resolve({ embeddings: [] }),
-      ]);
+      const abortSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+      const queryResult = await embed({ model, value: query, abortSignal, maxRetries: 0, providerOptions: {
+        google: { outputDimensionality: dimensions, taskType: 'RETRIEVAL_QUERY' },
+      } });
       embeddingLatencyMs = Date.now() - startedAt;
       signal.throwIfAborted();
-
-      if (pending.length) {
-        await db.transaction(async (transaction) => {
-          for (const [index, incident] of pending.entries()) {
-            await transaction.update(tickets).set({ geminiEmbedding: backfillResult.embeddings[index] })
-              .where(and(workspace, eq(tickets.id, incident.id), isNull(tickets.geminiEmbedding),
-                eq(tickets.title, incident.title), eq(tickets.symptom, incident.symptom), eq(tickets.resolution, incident.resolution)));
-          }
-        });
-      }
 
       const vector = `[${queryResult.embedding.join(',')}]`;
       const distance = sql<number>`${tickets.geminiEmbedding} <=> ${vector}::vector`;

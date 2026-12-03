@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isConversationalFollowUp, replyToGreeting } from '../src/features/chat/conversation/context';
+import { isConversationalFollowUp, isGreetingOrAcknowledgment } from '../src/features/chat/conversation/context';
 
 test('contextual follow-ups are distinguished from a new incident', () => {
   assert.equal(isConversationalFollowUp('Okay, anything else to check?'), true);
@@ -10,7 +10,7 @@ test('contextual follow-ups are distinguished from a new incident', () => {
 });
 
 test('greetings and acknowledgments can be answered without retrieving incidents', () => {
-  assert.match(replyToGreeting('Hi!') ?? '', /Tell me what you’re investigating/);
-  assert.match(replyToGreeting('Thanks.') ?? '', /keep investigating/);
-  assert.equal(replyToGreeting('Okay, anything else to check?'), undefined);
+  assert.equal(isGreetingOrAcknowledgment('Hi!'), true);
+  assert.equal(isGreetingOrAcknowledgment('Thanks.'), true);
+  assert.equal(isGreetingOrAcknowledgment('Okay, anything else to check?'), false);
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useState } from 'react';
 import { Database, Search, Plus, Trash2, Eye, FileSpreadsheet } from 'lucide-react';
 import { deleteTicket } from '@/features/incidents/actions';
@@ -12,27 +13,23 @@ import type { AuthContext } from '@/features/accounts/session';
 interface Props {
   auth: AuthContext;
   tickets: IncidentRecord[];
+  categories: string[];
+  page: number;
+  search: string;
+  category: string;
+  hasNextPage: boolean;
 }
 
-export function KnowledgeBaseView({ auth, tickets }: Props) {
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+export function KnowledgeBaseView({ auth, tickets, categories, page, search, category, hasNextPage }: Props) {
   const [inspectedTicket, setInspectedTicket] = useState<IncidentRecord | null>(null);
   const [isIngestOpen, setIsIngestOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  const categories = ['all', ...Array.from(new Set(tickets.map((t) => t.category)))];
-
-  const filteredTickets = tickets.filter((t) => {
-    const matchesCat = selectedCategory === 'all' || t.category === selectedCategory;
-    const matchesSearch =
-      t.ticketCode.toLowerCase().includes(search.toLowerCase()) ||
-      t.title.toLowerCase().includes(search.toLowerCase()) ||
-      t.symptom.toLowerCase().includes(search.toLowerCase());
-    return matchesCat && matchesSearch;
-  });
+  const pageHref = (nextPage: number) => `/knowledge-base?${new URLSearchParams({
+    q: search, category, page: String(nextPage),
+  })}`;
 
   const handleDelete = async (ticketId: number) => {
     if (!confirm('Are you sure you want to permanently delete this incident?')) return;
@@ -57,7 +54,7 @@ export function KnowledgeBaseView({ auth, tickets }: Props) {
             <h1 className="text-xl font-semibold tracking-tight text-slate-950 dark:text-white">Resolved incidents</h1>
           </div>
           <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            {tickets.length} {tickets.length === 1 ? 'incident' : 'incidents'} in {auth.org.name}. Browse past issues and how they were fixed.
+            Browse past issues and how they were fixed in {auth.org.name}.
           </p>
         </div>
 
@@ -75,26 +72,29 @@ export function KnowledgeBaseView({ auth, tickets }: Props) {
         )}
       </div>
 
-      <div className="p-4 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1a1a1a]/50">
+      <form action="/knowledge-base" className="p-4 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1a1a1a]/50">
         <div className="relative flex-1 min-w-0 max-w-md">
           <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             aria-label="Search resolved incidents"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            name="q"
+            maxLength={200}
+            defaultValue={search}
             placeholder="Search by incident ID, title, or what happened…"
             className="w-full bg-white dark:bg-[#282828] border border-slate-200 dark:border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Filter incidents by category" value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} className="ui-field w-auto max-w-full">
-            {categories.map((category) => <option key={category} value={category}>{category === 'all' ? 'All categories' : category}</option>)}
+          <select name="category" aria-label="Filter incidents by category" defaultValue={category} className="ui-field w-auto max-w-full">
+            <option value="">All categories</option>
+            {categories.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
-          {(search || selectedCategory !== 'all') && <button type="button" className="ui-button ui-button-quiet" onClick={() => { setSearch(''); setSelectedCategory('all'); }}>Clear filters</button>}
+          <button type="submit" className="ui-button ui-button-quiet">Search</button>
+          {(search || category) && <Link href="/knowledge-base" className="ui-button ui-button-quiet">Clear filters</Link>}
         </div>
-      </div>
+      </form>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {deleteError && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-300">{deleteError}</p>}
@@ -110,12 +110,12 @@ export function KnowledgeBaseView({ auth, tickets }: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-              {filteredTickets.length === 0 && (
+              {tickets.length === 0 && (
                 <tr><td colSpan={5} className="px-4 py-12 text-center text-sm text-slate-600 dark:text-slate-300">
-                  {tickets.length ? 'No incidents match your search.' : 'No incidents yet. Add one or import an Excel workbook.'}
+                  {search || category || page > 1 ? 'No incidents match your search.' : 'No incidents yet. Add one or import an Excel workbook.'}
                 </td></tr>
               )}
-              {filteredTickets.map((t) => (
+              {tickets.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-50/80 dark:hover:bg-white/5 transition">
                   <td className="py-3.5 px-4 font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
                     {t.ticketCode}
@@ -157,6 +157,14 @@ export function KnowledgeBaseView({ auth, tickets }: Props) {
             </tbody>
           </table>
         </div>
+        {(page > 1 || hasNextPage) && (
+          <nav aria-label="Incident pages" className="mt-4 flex items-center gap-3 text-sm">
+            {page > 1 && <Link className="ui-button ui-button-quiet" href={pageHref(page - 1)}>Previous</Link>}
+            <span>Page {page}</span>
+            {hasNextPage && <Link className="ui-button ui-button-quiet" href={pageHref(page + 1)}>Next</Link>}
+          </nav>
+        )}
+
       </div>
 
       <TicketDetailModal

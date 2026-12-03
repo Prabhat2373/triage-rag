@@ -1,7 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useState } from 'react';
-import { DEFAULT_CHAT_MODEL, isChatModel } from '@/features/chat/models/catalog';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { DEFAULT_CHAT_MODEL } from '@/features/chat/models/catalog';
 import type { ChatSessionSummary } from '@/features/chat/types';
 import type { AuthContext } from '@/features/accounts/session';
 
@@ -14,13 +15,20 @@ interface DashboardContextType {
   chatSessions: ChatSessionSummary[];
   setChatSessions: React.Dispatch<React.SetStateAction<ChatSessionSummary[]>>;
   activeChat: ActiveChat;
-  setActiveChat: React.Dispatch<React.SetStateAction<ActiveChat>>;
+  openChat: (sessionId: number | null, replace?: boolean) => void;
+  saveDraftSession: (sessionId: number) => void;
   selectedModel: string;
   setSelectedModel: (model: string) => void;
   evidenceOpen: boolean;
   setEvidenceOpen: (open: boolean) => void;
   evidenceCount: number;
   setEvidenceCount: (count: number) => void;
+}
+
+function parseChatId(value: string | null) {
+  if (!value || !/^[1-9]\d{0,9}$/.test(value)) return null;
+  const id = Number(value);
+  return id <= 2_147_483_647 ? id : null;
 }
 
 const DashboardContext = createContext<DashboardContextType | null>(null);
@@ -45,14 +53,36 @@ export function DashboardProvider({
   children,
 }: ProviderProps) {
   const [chatSessions, setChatSessions] = useState<ChatSessionSummary[]>(initialChatSessions);
-  const [activeChat, setActiveChat] = useState<ActiveChat>(() => initialChatSessions.length
-    ? { kind: 'history', sessionId: initialChatSessions[0].id }
-    : { kind: 'draft', version: 0, sessionId: null }
-  );
-  const initialModel = initialChatSessions[0]?.model;
-  const [selectedModel, setSelectedModel] = useState<string>(isChatModel(initialModel) ? initialModel : DEFAULT_CHAT_MODEL);
+  const pathname = usePathname();
+  const router = useRouter();
+  const params = useSearchParams();
+  const sessionId = pathname === '/' ? parseChatId(params.get('chat')) : null;
+  const [draft, setDraft] = useState({ version: 0, sessionId: null as number | null });
+  const activeChat: ActiveChat = sessionId === null || sessionId === draft.sessionId
+    ? { kind: 'draft', version: draft.version, sessionId }
+    : { kind: 'history', sessionId };
+  const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_CHAT_MODEL);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [evidenceCount, setEvidenceCount] = useState(0);
+
+  function openChat(id: number | null, replace = false) {
+    const url = id === null ? '/' : `/?chat=${id}`;
+    if (pathname !== '/') {
+      router.push(url);
+    } else if (window.location.pathname + window.location.search !== url) {
+      if (replace) window.history.replaceState(null, '', url);
+      else window.history.pushState(null, '', url);
+    }
+    if (id === null) setDraft((current) => ({ version: current.version + 1, sessionId: null }));
+    setEvidenceOpen(false);
+    setEvidenceCount(0);
+  }
+
+  function saveDraftSession(id: number) {
+    if (window.location.pathname !== '/' || parseChatId(new URLSearchParams(window.location.search).get('chat')) !== null) return;
+    setDraft((current) => ({ ...current, sessionId: id }));
+    window.history.replaceState(null, '', `/?chat=${id}`);
+  }
 
   return (
     <DashboardContext.Provider
@@ -61,7 +91,8 @@ export function DashboardProvider({
         chatSessions,
         setChatSessions,
         activeChat,
-        setActiveChat,
+        openChat,
+        saveDraftSession,
         selectedModel,
         setSelectedModel,
         evidenceOpen,

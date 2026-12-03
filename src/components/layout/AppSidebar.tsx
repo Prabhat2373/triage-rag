@@ -27,6 +27,9 @@ import type { AuthContext } from '@/features/accounts/session';
 interface Props {
   auth: AuthContext;
   chatSessions: ChatSessionSummary[];
+  onLoadOlderSessions?: () => void;
+  loadingSessions: boolean;
+  sessionError: string;
   activeSessionId: number | null;
   onSelectSession?: (id: number) => void;
   onNewChat?: () => void;
@@ -41,6 +44,9 @@ interface Props {
 export function AppSidebar({
   auth,
   chatSessions,
+  onLoadOlderSessions,
+  loadingSessions,
+  sessionError,
   activeSessionId,
   onSelectSession,
   onNewChat,
@@ -216,6 +222,13 @@ export function AppSidebar({
             );
           })
         )}
+        {onLoadOlderSessions && (
+          <button type="button" className="ui-button ui-button-quiet w-full"
+            onClick={onLoadOlderSessions} disabled={loadingSessions}>
+            {loadingSessions ? 'Loading…' : 'Load older chats'}
+          </button>
+        )}
+        {sessionError && <p role="alert" className="px-2 text-xs text-red-600">{sessionError}</p>}
       </div>
 
       {/* Bottom Fixed Area: Account and profile */}

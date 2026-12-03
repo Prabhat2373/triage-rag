@@ -1,11 +1,11 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { chatMessages, chatSessions } from '@/db/schema';
 import type { AuthContext } from '@/features/accounts/session';
 import { sanitizeText } from '@/features/privacy/redact';
 import { redactSource } from '../retrieval/evidence';
 import { selectRelevantEvidence } from '../retrieval/relevance';
-import { isConversationalFollowUp, replyToGreeting } from './context';
+import { isConversationalFollowUp, isGreetingOrAcknowledgment } from './context';
 import type { ChatMessage, SourceItem } from '../types';
 
 export function ownedSession(sessionId: number, auth: AuthContext) {
@@ -16,15 +16,20 @@ export function ownedSession(sessionId: number, auth: AuthContext) {
   );
 }
 
-export async function readChatHistory(sessionId: number): Promise<ChatMessage[]> {
+export async function readChatHistory(sessionId: number, before?: number) {
   const rows = await db.select().from(chatMessages)
-    .where(eq(chatMessages.sessionId, sessionId))
-    .orderBy(asc(chatMessages.createdAt), asc(chatMessages.id));
+    .where(and(eq(chatMessages.sessionId, sessionId), before === undefined ? undefined : sql`
+      (${chatMessages.createdAt}, ${chatMessages.id}) < (
+        SELECT created_at, id FROM chat_messages WHERE session_id = ${sessionId} AND id = ${before}
+      )
+    `))
+    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id)).limit(41);
+  const page = rows.slice(0, 40).reverse();
 
   let topic = '';
-  return rows.map((message) => {
+  const messages: ChatMessage[] = page.map((message) => {
     const content = sanitizeText(message.content).sanitized;
-    if (message.role === 'user' && !replyToGreeting(content) && (!topic || !isConversationalFollowUp(content))) topic = content;
+    if (message.role === 'user' && !isGreetingOrAcknowledgment(content) && (!topic || !isConversationalFollowUp(content))) topic = content;
     const sources = readSources(message.sources);
     return {
       id: `msg-${message.id}`,
@@ -36,17 +41,18 @@ export async function readChatHistory(sessionId: number): Promise<ChatMessage[]>
       redactedCount: message.redactedCount ?? 0,
     };
   });
+  return { messages, nextCursor: rows.length > 40 ? page[0].id : null };
 }
 
 export async function readRecentChatContext(sessionId: number) {
   const rows = await db.select({ role: chatMessages.role, content: chatMessages.content, sources: chatMessages.sources })
     .from(chatMessages).where(eq(chatMessages.sessionId, sessionId))
     .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id)).limit(6);
-  const questionIndex = rows.findIndex((row) => row.role === 'user' && !replyToGreeting(row.content));
+  const questionIndex = rows.findIndex((row) => row.role === 'user' && !isGreetingOrAcknowledgment(row.content));
   if (questionIndex < 0) return { previousQuestion: undefined, sources: [] };
 
   const reply = rows[questionIndex - 1];
-  const topic = rows.slice(questionIndex).find((row) => row.role === 'user' && !isConversationalFollowUp(row.content) && !replyToGreeting(row.content));
+  const topic = rows.slice(questionIndex).find((row) => row.role === 'user' && !isConversationalFollowUp(row.content) && !isGreetingOrAcknowledgment(row.content));
   const sources = reply?.role === 'assistant' ? readSources(reply.sources) ?? [] : [];
   return {
     previousQuestion: rows[questionIndex].content,

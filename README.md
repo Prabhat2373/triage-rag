@@ -42,7 +42,7 @@ Chat uses PostgreSQL sessions and secure production cookies. Deploy behind HTTPS
 
 ## Enable Gemini
 
-Add `GOOGLE_GENERATIVE_AI_API_KEY=your_key_here` to your local `.env.local` and restart the app. Select **Gemini 3.5 Flash-Lite** in the chat composer. Keep the key on the server and out of version control. The app sends the redacted question, relevant follow-up context, and matching incident excerpts to Google only when Gemini is selected. Gemini mode searches incident text directly in PostgreSQL. To opt in to Gemini semantic indexing, set `GEMINI_INDEX_INCIDENTS=true`. This sends redacted incident text to Google and builds a separate embedding index in small batches while you chat. PostgreSQL keyword search remains available if Google embeddings are unavailable or find no close match. Gemini chat works with Ollama stopped. Local models continue to use the Ollama index.
+Add `GOOGLE_GENERATIVE_AI_API_KEY=your_key_here` to your local `.env.local` and restart the app. Select **Gemini 3.5 Flash-Lite** in the chat composer. Keep the key on the server and out of version control. The app sends the redacted question, relevant follow-up context, and matching incident excerpts to Google only when Gemini is selected. Gemini mode searches incident text directly in PostgreSQL. To opt in to Gemini semantic indexing, set `GEMINI_INDEX_INCIDENTS=true`. Run `node --import tsx scripts/index-gemini-incidents.ts` on a schedule with the same environment as the app. The job sends redacted incident text to Google and fills the separate embedding index in batches. PostgreSQL keyword search remains available if Google embeddings are unavailable or find no close match. Gemini chat works with Ollama stopped. Local models continue to use the Ollama index.
 
 For existing databases, run `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-gemini-embeddings.sql` before starting the updated app. Existing incidents can be indexed without re-importing them.
 
@@ -90,7 +90,7 @@ Choose **Save connection and preview**, then import. Each workspace can save one
 
 ## Deploy a demo without a database
 
-On a regular deployment, visitors can choose **Explore demo** on the sign-in page or open `/demo` directly. This public route can run alongside the regular workspace and uses only bundled samples.
+With `PUBLIC_DEMO_CHAT=true` on a regular deployment, visitors can choose **Explore demo** on the sign-in page or open `/demo` directly. This public route can run alongside the regular workspace and uses only bundled samples.
 
 To make the home page open the demo for everyone, set `DEMO_MODE=true` in Vercel and deploy. To try that setup locally, run `DEMO_MODE=true npm run dev`.
 
@@ -121,3 +121,10 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/remove-legacy-documentation.s
 ```
 
 To start fresh with a previously synced website, use **Remove** on that entry under **Public websites** before adding it again.
+
+
+### Self-hosted request and sync controls
+
+Demo chat is disabled by default. Use `DEMO_MODE=true` for a dedicated demo deployment, or `PUBLIC_DEMO_CHAT=true` to explicitly expose the public demo in a workspace deployment. Use a dedicated demo deployment with a separate Gemini project if you need to isolate quota. The built-in rate limits are per process. Configure shared rate limits at your reverse proxy or gateway for multi-instance deployments, including IP-based sign-in limits. Cap request bodies at the proxy, with a larger limit on routes that accept Excel imports.
+
+Set `WEBSITE_SYNC_WORKER=true` on the app to dispatch website syncs through PostgreSQL. Run `node --import tsx scripts/website-sync-worker.ts` under your process supervisor with the same database and provider environment. Install `tsx` in the worker runtime. The worker claims queued sources and retries interrupted syncs. Existing installations can retain the in-process sync mode by leaving the setting unset.

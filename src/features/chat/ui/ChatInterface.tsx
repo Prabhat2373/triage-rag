@@ -1,10 +1,11 @@
 'use client';
 
+import { getSessionMessagesAction } from '../actions';
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { ArrowDown, BookOpen, Database } from 'lucide-react';
 import Link from 'next/link';
 import type { ChatModelOption } from '../models/catalog';
-import { isConversationalFollowUp, replyToGreeting } from '../conversation/context';
+import { isConversationalFollowUp, isGreetingOrAcknowledgment } from '../conversation/context';
 import type { IncidentSuggestionState } from '../retrieval/suggestions';
 import { ChatWelcome } from './ChatWelcome';
 import { MessageItem, type DisplayMessage } from './MessageItem';
@@ -24,6 +25,7 @@ interface Props {
   chatEndpoint?: string;
   incidentSuggestions: IncidentSuggestionState;
   initialChatMessages: ChatMessage[];
+  initialHistoryCursor?: number | null;
   activeSessionId: number | null;
   selectedModel: string;
   modelOptions: ChatModelOption[];
@@ -41,6 +43,7 @@ export function ChatInterface({
   chatEndpoint = '/api/chat',
   incidentSuggestions,
   initialChatMessages,
+  initialHistoryCursor = null,
   activeSessionId,
   selectedModel,
   modelOptions,
@@ -52,6 +55,9 @@ export function ChatInterface({
   onSetEvidenceCount,
 }: Props) {
   const [messages, setMessages] = useState<DisplayMessage[]>(initialChatMessages);
+  const [historyCursor, setHistoryCursor] = useState(initialHistoryCursor);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [input, setInput] = useState('');
   const [knowledgeSource, setKnowledgeSource] = useState<KnowledgeSource>(() => {
     const source = initialChatMessages.findLast((message) => message.sources?.length)?.sources?.[0];
@@ -93,6 +99,24 @@ export function ChatInterface({
 
   const activeRequest = useRef<AbortController | null>(null);
   const requestNumber = useRef(0);
+
+  async function loadEarlierMessages() {
+    if (activeSessionId === null || historyCursor === null || loadingHistory) return;
+    setLoadingHistory(true);
+    setHistoryError('');
+    try {
+      const result = await getSessionMessagesAction(activeSessionId, historyCursor);
+      if (!result.success || !result.messages) throw new Error('Conversation unavailable.');
+      followLatest.current = false;
+      const earlierMessages = result.messages;
+      setMessages((current) => [...earlierMessages, ...current]);
+      setHistoryCursor(result.nextCursor);
+    } catch {
+      setHistoryError('Unable to load earlier messages. Try again.');
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
 
   useEffect(() => () => activeRequest.current?.abort(), []);
   useEffect(() => {
@@ -142,7 +166,7 @@ export function ChatInterface({
     const previousQuestion = recentMessages.findLast((message, index) =>
       message.role === 'user' && (demoIncidents
         ? !isConversationalFollowUp(message.content) && Boolean(recentMessages[index + 1]?.sources?.length)
-        : !replyToGreeting(message.content))
+        : !isGreetingOrAcknowledgment(message.content))
     )?.content.slice(0, 1800);
 
     const turn = ++requestNumber.current;
@@ -259,6 +283,13 @@ export function ChatInterface({
               ) : <ChatWelcome sample={Boolean(demoIncidents)} {...incidentSuggestions} onPrompt={handleSendMessage} />
             ) : (
               <div className="space-y-8 py-3 sm:py-6">
+                {historyCursor !== null && (
+                  <button type="button" className="ui-button ui-button-quiet" disabled={loadingHistory || isLoading}
+                    onClick={() => void loadEarlierMessages()}>
+                    {loadingHistory ? 'Loading…' : 'Load earlier messages'}
+                  </button>
+                )}
+                {historyError && <p role="alert" className="text-sm text-rose-600">{historyError}</p>}
                 {messages.map((m, idx) => (
                   <MessageItem
                     key={m.id || idx}

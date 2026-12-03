@@ -1,5 +1,6 @@
 'use server';
 
+import { allowRequest } from '@/lib/http/rate-limit';
 import { isDemoMode } from '@/features/demo/config';
 
 import { revalidatePath } from 'next/cache';
@@ -21,6 +22,12 @@ export async function loginAction(email: string, password: string) {
   }
 
   try {
+    const accountKey = createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+    if (!allowRequest('login:global', 120, 60_000)
+      || !allowRequest(`login:account:${accountKey}`, 10, 60_000)) {
+      return { success: false as const, error: 'Too many sign-in attempts. Try again shortly.' };
+    }
+
     const [user] = await db.select({
       id: users.id,
       orgId: users.orgId,

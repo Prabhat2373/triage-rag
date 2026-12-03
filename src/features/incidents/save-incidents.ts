@@ -61,7 +61,7 @@ export async function saveResolvedIncidents(auth: AuthContext, inputs: IncidentT
     }));
   } catch (error) {
     if (!canSaveWithoutLocalEmbeddings()) throw error;
-    // Gemini indexes these records when selected in chat.
+    // The Gemini indexing job can index these records independently.
   }
 
   const { inserted, updated, changedCodes } = await db.transaction(async (transaction) => {

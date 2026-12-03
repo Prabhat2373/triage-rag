@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from '@/db';
 import { tickets } from '@/db/schema';
 import { sanitizeText } from '@/features/privacy/redact';
@@ -27,10 +27,24 @@ function redactIncident(record: IncidentRecord): IncidentRecord {
   };
 }
 
-export async function listIncidents(orgId: number) {
-  const records = await db.select(displayFields).from(tickets)
-    .where(eq(tickets.orgId, orgId)).orderBy(desc(tickets.createdAt));
-  return records.map(redactIncident);
+export async function listIncidents(orgId: number, page: number, search: string, category: string) {
+  const scope = eq(tickets.orgId, orgId);
+  const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+  const pageSize = 30;
+  const [records, categories] = await Promise.all([
+    db.select(displayFields).from(tickets)
+      .where(and(scope, category ? eq(tickets.category, category) : undefined,
+        search ? or(ilike(tickets.ticketCode, pattern), ilike(tickets.title, pattern), ilike(tickets.symptom, pattern)) : undefined))
+      .orderBy(desc(tickets.createdAt), desc(tickets.id)).limit(pageSize + 1).offset((page - 1) * pageSize),
+    db.selectDistinct({ category: tickets.category }).from(tickets)
+      .where(scope).orderBy(asc(tickets.category)),
+  ]);
+
+  return {
+    tickets: records.slice(0, pageSize).map(redactIncident),
+    categories: categories.map(({ category }) => sanitizeText(category).sanitized),
+    hasNextPage: records.length > pageSize,
+  };
 }
 
 export async function findIncidentByCode(orgId: number, ticketCode: string) {

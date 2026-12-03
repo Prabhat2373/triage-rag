@@ -10,7 +10,7 @@ import { DEFAULT_CHAT_MODEL, isChatModel, type ChatModelOption } from '../models
 import type { ChatMessage, ChatSessionSummary } from '../types';
 
 type Props = { incidentSuggestions: IncidentSuggestionState; modelOptions: ChatModelOption[]; websites: { id: number; name: string }[] };
-type History = { messages: ChatMessage[] } | { error: string };
+type History = { messages: ChatMessage[]; nextCursor: number | null } | { error: string };
 
 export function CopilotPageClient(props: Props) {
   const { activeChat } = useDashboard();
@@ -21,7 +21,7 @@ export function CopilotPageClient(props: Props) {
 function ActiveConversation({ incidentSuggestions, modelOptions, websites }: Props) {
   const {
     activeChat,
-    setActiveChat,
+    saveDraftSession,
     selectedModel,
     setSelectedModel,
     setChatSessions,
@@ -40,8 +40,17 @@ function ActiveConversation({ incidentSuggestions, modelOptions, websites }: Pro
     let cancelled = false;
     void getSessionMessagesAction(initialSessionId).then((result) => {
       if (cancelled) return;
-      if (!result.success || !result.messages || !result.session) throw new Error();
-      setHistory({ messages: result.messages });
+      if (!result.success) {
+        if (result.unavailable && window.location.pathname === '/'
+          && new URLSearchParams(window.location.search).get('chat') === String(initialSessionId)) {
+          window.history.replaceState(null, '', '/');
+          return;
+        }
+        throw new Error(result.error);
+      }
+      setChatSessions((sessions) => sessions.some(({ id }) => id === result.session.id)
+        ? sessions : [...sessions, result.session]);
+      setHistory({ messages: result.messages, nextCursor: result.nextCursor });
       if (isChatModel(result.session.model)) setSelectedModel(result.session.model);
     }).catch(() => {
       if (!cancelled) setHistory({ error: 'Unable to load this conversation.' });
@@ -49,12 +58,12 @@ function ActiveConversation({ incidentSuggestions, modelOptions, websites }: Pro
     return () => {
       cancelled = true;
     };
-  }, [initialSessionId, setSelectedModel]);
+  }, [initialSessionId, setChatSessions, setSelectedModel]);
 
   function updateSession(session: ChatSessionSummary) {
     setChatSessions((sessions) => [session, ...sessions.filter(({ id }) => id !== session.id)]);
     if (activeChat.kind === 'draft' && activeChat.sessionId === null) {
-      setActiveChat((current) => current === activeChat ? { ...activeChat, sessionId: session.id } : current);
+      saveDraftSession(session.id);
     }
   }
 
@@ -68,6 +77,7 @@ function ActiveConversation({ incidentSuggestions, modelOptions, websites }: Pro
       websites={websites}
       incidentSuggestions={incidentSuggestions}
       initialChatMessages={history?.messages ?? []}
+      initialHistoryCursor={history?.nextCursor ?? null}
       activeSessionId={activeChat.sessionId}
       selectedModel={modelOptions.some(({ id, available }) => id === selectedModel && available) ? selectedModel : DEFAULT_CHAT_MODEL}
       modelOptions={modelOptions}

@@ -1,22 +1,21 @@
+import { allowRequest, rateLimitResponse, reserveRequest } from '@/lib/http/rate-limit';
+import { isDemoChatEnabled } from './config';
 import { streamText } from 'ai';
 import { getGoogleProvider, isGoogleConfigured } from '@/features/chat/models/providers/google';
 import { isConversationalFollowUp } from '@/features/chat/conversation/context';
 import { chatStreamResponse } from '@/features/chat/stream-events';
-import { MAX_CHAT_QUERY_LENGTH, type ChatStreamEvent } from '@/features/chat/types';
+import type { ChatStreamEvent } from '@/features/chat/types';
 import { detectPromptInjection, sanitizeText } from '@/features/privacy/redact';
+import { readChatRequest } from '@/features/chat/read-request';
 import { findDemoEvidence, listRecentDemoEvidence } from './incidents';
 
 export const DEMO_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export async function answerDemoChatRequest(request: Request) {
+  if (!isDemoChatEnabled()) return Response.json({ error: 'Demo chat is disabled.' }, { status: 404 });
   const startedAt = Date.now();
-  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    return Response.json({ error: 'Chat requests must use JSON.' }, { status: 415 });
-  }
-  const body = await request.json().catch(() => null);
-  if (typeof body?.query !== 'string' || !body.query.trim() || body.query.length > MAX_CHAT_QUERY_LENGTH) {
-    return Response.json({ error: 'Enter a query of 1 to 8,000 characters.' }, { status: 400 });
-  }
+  const body = await readChatRequest(request);
+  if (body instanceof Response) return body;
   if (detectPromptInjection(body.query).isSuspicious) {
     return Response.json({ error: 'The query was blocked by the prompt safety check.' }, { status: 403 });
   }
@@ -24,6 +23,8 @@ export async function answerDemoChatRequest(request: Request) {
   if (!isGoogleConfigured()) {
     return Response.json({ error: 'Demo chat is unavailable until Gemini is configured.' }, { status: 503 });
   }
+
+  if (!allowRequest('demo:global', 20, 60_000)) return rateLimitResponse();
 
   const { sanitized: query, redactedCount } = sanitizeText(body.query.trim());
   const followUp = isConversationalFollowUp(query);
@@ -34,10 +35,17 @@ export async function answerDemoChatRequest(request: Request) {
   const sources = recentIncidents ?? listRecentDemoEvidence(previousQuestion) ?? findDemoEvidence(previousQuestion || query);
   const retrievalLatencyMs = Date.now() - startedAt;
   const cancellation = new AbortController();
-  const signal = AbortSignal.any([request.signal, cancellation.signal]);
+  const timeout = AbortSignal.timeout(60_000);
+  const signal = AbortSignal.any([request.signal, cancellation.signal, timeout]);
 
   async function* events(): AsyncGenerator<ChatStreamEvent> {
     yield { type: 'evidence', sources, query, redactedCount, retrievalLatencyMs };
+
+    const release = reserveRequest('demo:global', 3);
+    if (!release) {
+      yield { type: 'error', message: 'Demo chat is busy. Try again shortly.' };
+      return;
+    }
 
     try {
       const result = streamText({
@@ -57,8 +65,12 @@ When retrieval is recent_incidents, list the supplied records in their given ord
       }
       if (!hasAnswer) throw new Error('Empty response.');
     } catch {
-      if (!signal.aborted) yield { type: 'error', message: 'Gemini couldn’t finish the demo response. Try again.' };
+      if (!request.signal.aborted && !cancellation.signal.aborted) {
+        yield { type: 'error', message: 'Gemini couldn’t finish the demo response. Try again.' };
+      }
       return;
+    } finally {
+      release();
     }
 
     if (!signal.aborted) yield { type: 'done' };

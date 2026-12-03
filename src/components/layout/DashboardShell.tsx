@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { getOlderChatSessionsAction } from '@/features/chat/actions';
 import { AppSidebar } from './AppSidebar';
 import { AppHeader } from './AppHeader';
 import { IngestIncidentModal } from '@/features/incidents/ui/IngestIncidentModal';
@@ -19,12 +20,15 @@ const pageTitles: Record<string, string> = {
 
 interface Props {
   kbCount: number;
+  initialSessionCursor: { id: number; updatedAt: string } | null;
   children: React.ReactNode;
 }
 
-export function DashboardShell({ kbCount, children }: Props) {
+export function DashboardShell({ kbCount, initialSessionCursor, children }: Props) {
+  const [sessionCursor, setSessionCursor] = useState(initialSessionCursor);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [sessionError, setSessionError] = useState('');
   const pathname = usePathname();
-  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [ingestModalOpen, setIngestModalOpen] = useState(false);
@@ -35,43 +39,44 @@ export function DashboardShell({ kbCount, children }: Props) {
     chatSessions,
     setChatSessions,
     activeChat,
-    setActiveChat,
+    openChat,
     setSelectedModel,
     evidenceOpen,
     setEvidenceOpen,
     evidenceCount,
-    setEvidenceCount,
   } = useDashboard();
+
+  async function loadOlderSessions() {
+    if (!sessionCursor || loadingSessions) return;
+    setLoadingSessions(true);
+    setSessionError('');
+    try {
+      const { sessions, nextCursor } = await getOlderChatSessionsAction(sessionCursor);
+      setChatSessions((current) => {
+        const loadedIds = new Set(current.map(({ id }) => id));
+        return [...current, ...sessions.filter(({ id }) => !loadedIds.has(id))];
+      });
+      setSessionCursor(nextCursor);
+    } catch {
+      setSessionError('Unable to load older chats. Try again.');
+    } finally {
+      setLoadingSessions(false);
+    }
+  }
 
   const activeSessionId = activeChat.sessionId;
   const activeSessionTitle = chatSessions.find(({ id }) => id === activeSessionId)?.title;
   const handleNewChat = () => {
     setMobileSidebarOpen(false);
-    if (pathname !== '/') {
-      router.push('/');
-    }
-    setActiveChat((current) => ({
-      kind: 'draft',
-      version: current.kind === 'draft' ? current.version + 1 : 0,
-      sessionId: null,
-    }));
-    setEvidenceOpen(false);
-    setEvidenceCount(0);
+    openChat(null);
   };
 
   const handleSelectSession = (id: number) => {
     setMobileSidebarOpen(false);
-    if (id !== activeSessionId) {
-      setActiveChat({ kind: 'history', sessionId: id });
-      setEvidenceOpen(false);
-      setEvidenceCount(0);
-    }
+    if (id !== activeSessionId) openChat(id);
     const found = chatSessions.find((s) => s.id === id);
     if (found) {
       if (isChatModel(found.model)) setSelectedModel(found.model);
-    }
-    if (pathname !== '/') {
-      router.push('/');
     }
   };
 
@@ -84,18 +89,15 @@ export function DashboardShell({ kbCount, children }: Props) {
         <AppSidebar
           auth={auth}
           chatSessions={chatSessions}
+          onLoadOlderSessions={sessionCursor ? loadOlderSessions : undefined}
+          loadingSessions={loadingSessions}
+          sessionError={sessionError}
           activeSessionId={activeSessionId}
           onSelectSession={handleSelectSession}
           onNewChat={handleNewChat}
           onSessionDeleted={(id) => {
             setChatSessions((sessions) => sessions.filter((session) => session.id !== id));
-            setActiveChat((current) => current.sessionId === id
-              ? { kind: 'draft', version: current.kind === 'draft' ? current.version + 1 : 0, sessionId: null }
-              : current);
-            if (activeSessionId === id) {
-              setEvidenceOpen(false);
-              setEvidenceCount(0);
-            }
+            if (activeSessionId === id) openChat(null, true);
           }}
           onCloseSidebar={() => {
             if (mobileSidebarOpen) setMobileSidebarOpen(false);

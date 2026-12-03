@@ -19,7 +19,7 @@ const screens = {
   },
 } as const;
 
-export default function SignInPage() {
+export default function SignInPage({ showDemo }: { showDemo: boolean }) {
   const [mode, setMode] = useState<keyof typeof screens>('signin');
   const screen = screens[mode];
   const isSigningIn = mode === 'signin';
@@ -49,7 +49,7 @@ export default function SignInPage() {
           </Link>
         </div>
 
-        {isSigningIn && (
+        {isSigningIn && showDemo && (
           <Link href="/demo" className="mt-3 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-violet-500 dark:bg-violet-400/10 dark:text-violet-200 dark:hover:bg-violet-400/20">
             <Sparkles aria-hidden="true" className="size-4" />
             Explore demo

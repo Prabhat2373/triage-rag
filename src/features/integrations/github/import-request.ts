@@ -1,3 +1,4 @@
+import { readBoundedJson } from '@/lib/http/read-json';
 import { db } from '@/db';
 import { githubConnections } from '@/db/schema';
 import { revalidatePath } from 'next/cache';
@@ -13,7 +14,10 @@ export async function importGitHubRequest(request: Request) {
   }
 
   try {
-    const body = await request.json().catch(() => null);
+    const body = await readBoundedJson(request).catch(() =>
+      Response.json({ error: 'Request body is too large.' }, { status: 413 }));
+    if (body instanceof Response) return body;
+    if (!body) return Response.json({ error: 'Expected a JSON object.' }, { status: 400 });
     const input = readGitHubInput(body);
     const { scanned, incidents, incompleteThreads, skippedIssues } = await fetchGitHubIncidents(input);
     const preview = incidents.map(({ ticketCode, title, category, sourceUrl }) => ({ ticketCode, title, category, sourceUrl }));
@@ -32,15 +36,16 @@ export async function importGitHubRequest(request: Request) {
       || !body.codes.every((code: unknown) => typeof code === 'string' && /^GH-\d+$/.test(code))) {
       return Response.json({ error: 'Preview the GitHub issues before importing.' }, { status: 400 });
     }
-    const eligible = incidents.filter((incident) => body.codes.includes(incident.ticketCode));
-    if (eligible.length !== new Set(body.codes).size) {
+    const codes = new Set(body.codes);
+    const eligible = incidents.filter((incident) => codes.has(incident.ticketCode));
+    if (eligible.length !== codes.size) {
       if (incompleteThreads) return Response.json({ error: 'GitHub did not return all the previewed threads. Try again, or import one issue by number.' }, { status: 502 });
       return Response.json({ error: 'GitHub issues changed since the preview. Refresh the preview and try again.' }, { status: 409 });
     }
     const result = await saveResolvedIncidents(auth, eligible, 'github');
     if (result.inserted.length || result.updated) revalidatePath('/', 'layout');
     return Response.json({
-      scanned, incompleteThreads, incidents: preview.filter(({ ticketCode }) => body.codes.includes(ticketCode)), imported: result.inserted.length, updated: result.updated, skipped: result.skipped,
+      scanned, incompleteThreads, incidents: preview.filter(({ ticketCode }) => codes.has(ticketCode)), imported: result.inserted.length, updated: result.updated, skipped: result.skipped,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof GitHubImportError) return Response.json({ error: error.message }, { status: error.status });
