@@ -1,22 +1,25 @@
 'use client';
 
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, BookOpen, Database } from 'lucide-react';
+import Link from 'next/link';
 import type { ChatModelOption } from '../models/catalog';
 import { isConversationalFollowUp, replyToGreeting } from '../conversation/context';
 import type { IncidentSuggestionState } from '../retrieval/suggestions';
 import { ChatWelcome } from './ChatWelcome';
 import { MessageItem, type DisplayMessage } from './MessageItem';
 import { ChatInput } from './ChatInput';
+import { visibleEvidence } from './visible-evidence';
 import { EvidenceInspector } from './EvidenceInspector';
 import { TicketDetailModal } from '@/features/incidents/ui/TicketDetailModal';
 import { submitEvaluation } from '@/features/chat/actions';
 import { readChatEvents } from '@/features/chat/stream-events';
-import type { ChatMessage, ChatSessionSummary, SourceItem } from '@/features/chat/types';
+import type { ChatMessage, ChatSessionSummary, KnowledgeSource } from '@/features/chat/types';
 import { getIncidentByCode } from '@/features/incidents/actions';
 import type { IncidentRecord } from '@/features/incidents/incident-records';
 
 interface Props {
+  websites?: { id: number; name: string }[];
   demoIncidents?: IncidentRecord[];
   chatEndpoint?: string;
   incidentSuggestions: IncidentSuggestionState;
@@ -33,6 +36,7 @@ interface Props {
 }
 
 export function ChatInterface({
+  websites = [],
   demoIncidents,
   chatEndpoint = '/api/chat',
   incidentSuggestions,
@@ -49,10 +53,24 @@ export function ChatInterface({
 }: Props) {
   const [messages, setMessages] = useState<DisplayMessage[]>(initialChatMessages);
   const [input, setInput] = useState('');
+  const [knowledgeSource, setKnowledgeSource] = useState<KnowledgeSource>(() => {
+    const source = initialChatMessages.findLast((message) => message.sources?.length)?.sources?.[0];
+    if (source?.websiteSourceId) {
+      return websites.some(({ id }) => id === source.websiteSourceId) ? `website:${source.websiteSourceId}` : 'incidents';
+    }
+    return 'incidents';
+  });
+  const websiteName = websites.find(({ id }) => `website:${id}` === knowledgeSource)?.name;
+  const sourceOptions = [
+    { value: 'incidents' as const, name: 'Incidents', Icon: Database },
+    ...websites.map(({ id, name }) => ({ value: `website:${id}` as const, name, Icon: BookOpen })),
+  ];
   const [isLoading, setIsLoading] = useState(false);
-  const [retrievedSources, setRetrievedSources] = useState<SourceItem[]>(() =>
-    [...initialChatMessages].reverse().find((message) => message.sources)?.sources ?? []
-  );
+  const [evidenceMessageId, setEvidenceMessageId] = useState<ChatMessage['id']>();
+  const evidenceMessage = evidenceMessageId === undefined
+    ? messages.findLast((message) => message.role === 'assistant')
+    : messages.find((message) => message.id === evidenceMessageId);
+  const retrievedSources = visibleEvidence(evidenceMessage);
   const [inspectedTicket, setInspectedTicket] = useState<IncidentRecord | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
@@ -137,6 +155,7 @@ export function ChatInterface({
     followLatest.current = true;
     setShowJump(false);
     setMessages([...priorMessages, { id: assistantMsgId, role: 'assistant', content: '', model: selectedModel }]);
+    setEvidenceMessageId(undefined);
     if (!retryUserId) setInput('');
     setIsLoading(true);
 
@@ -147,7 +166,7 @@ export function ChatInterface({
       const response = await fetch(chatEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: textToSend, model: selectedModel, sessionId: activeSessionId, previousQuestion: activeSessionId == null ? previousQuestion : undefined }),
+        body: JSON.stringify({ query: textToSend, model: selectedModel, knowledgeSource: chatEndpoint === '/api/chat' ? knowledgeSource : undefined, sessionId: activeSessionId, previousQuestion: activeSessionId == null ? previousQuestion : undefined }),
         signal: request.signal,
       });
 
@@ -159,7 +178,6 @@ export function ChatInterface({
       let finished = false;
       for await (const event of readChatEvents(response.body)) {
         if (event.type === 'evidence') {
-          setRetrievedSources(event.sources);
           setMessages((previous) => previous.map((message) => {
             if (message.id === userMsgId) return { ...message, content: event.query };
             if (message.id !== assistantMsgId) return message;
@@ -206,10 +224,39 @@ export function ChatInterface({
   return (
     <div className="relative flex min-w-0 flex-1 overflow-hidden">
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f8f9fc] dark:bg-[#1b1924]">
+        {chatEndpoint === '/api/chat' && (
+          <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#23202c] sm:px-6">
+            <div role="group" aria-label="Knowledge source" className="mx-auto flex max-w-3xl flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium text-slate-600 dark:text-slate-300">Search in</span>
+              {sourceOptions.map(({ value, name, Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={knowledgeSource === value}
+                  disabled={isLoading}
+                  onClick={() => setKnowledgeSource(value)}
+                  className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-violet-500 aria-pressed:bg-violet-100 aria-pressed:text-violet-800 disabled:opacity-70 dark:text-slate-200 dark:hover:bg-white/10 dark:aria-pressed:bg-violet-500/20 dark:aria-pressed:text-violet-200"
+                >
+                  <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="truncate">{name}</span>
+                </button>
+              ))}
+              {websites.length === 0 && (
+                <Link href="/integrations" className="ml-auto rounded-md px-2 py-2 text-xs font-medium text-violet-700 hover:underline focus-visible:outline-2 focus-visible:outline-violet-500 dark:text-violet-300">
+                  Website sources
+                </Link>
+              )}
+            </div>
+          </header>
+        )}
         <div ref={transcriptRef} onScroll={trackScroll} aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
             {messages.length === 0 ? (
-              <ChatWelcome sample={Boolean(demoIncidents)} {...incidentSuggestions} onPrompt={handleSendMessage} />
+              knowledgeSource !== 'incidents' ? (
+                <div className="my-auto py-8">
+                  <h1 className="text-2xl font-semibold sm:text-4xl">Ask {websiteName}</h1>
+                </div>
+              ) : <ChatWelcome sample={Boolean(demoIncidents)} {...incidentSuggestions} onPrompt={handleSendMessage} />
             ) : (
               <div className="space-y-8 py-3 sm:py-6">
                 {messages.map((m, idx) => (
@@ -223,7 +270,7 @@ export function ChatInterface({
                       : undefined}
                     onCitationClick={handleCitationClick}
                     onOpenEvidence={() => {
-                      if (m.sources?.length) setRetrievedSources(m.sources);
+                      setEvidenceMessageId(m.id);
                       onOpenEvidence();
                     }}
                     onFeedback={demoIncidents ? undefined : handleFeedback}
@@ -243,6 +290,8 @@ export function ChatInterface({
         )}
         {citationError && <p role="alert" className="px-6 text-xs text-red-600">{citationError}</p>}
         <ChatInput
+          knowledgeSource={knowledgeSource}
+          websiteName={websiteName}
           input={input}
           setInput={setInput}
           onSubmit={handleSendMessage}

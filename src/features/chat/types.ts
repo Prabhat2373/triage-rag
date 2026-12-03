@@ -1,5 +1,9 @@
+export type KnowledgeSource = 'incidents' | `website:${number}`;
+
 export interface SourceItem {
   ticketCode: string;
+  documentationUrl?: string;
+  websiteSourceId?: number;
   title: string;
   category: string;
   symptom: string;

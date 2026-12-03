@@ -7,9 +7,11 @@ import {
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { CHAT_MODELS, DEFAULT_CHAT_MODEL, type ChatModelOption } from '../models/catalog';
-import { MAX_CHAT_QUERY_LENGTH } from '../types';
+import { MAX_CHAT_QUERY_LENGTH, type KnowledgeSource } from '../types';
 
 interface Props {
+  knowledgeSource: KnowledgeSource;
+  websiteName?: string;
   input: string;
   setInput: (value: string) => void;
   onSubmit: () => void;
@@ -20,7 +22,7 @@ interface Props {
   onSelectModel: (model: string) => void;
 }
 
-export function ChatInput({ input, setInput, onSubmit, onStop, isLoading, selectedModel, onSelectModel, modelOptions }: Props) {
+export function ChatInput({ knowledgeSource, websiteName, input, setInput, onSubmit, onStop, isLoading, selectedModel, onSelectModel, modelOptions }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const model = modelOptions.find(({ id }) => id === selectedModel) ?? modelOptions[0];
 
@@ -45,10 +47,10 @@ export function ChatInput({ input, setInput, onSubmit, onStop, isLoading, select
           ref={textareaRef}
           rows={1}
           maxLength={MAX_CHAT_QUERY_LENGTH}
-          aria-label="Describe an incident"
+          aria-label={knowledgeSource === 'incidents' ? 'Describe an incident' : `Ask about ${websiteName ?? 'this website'}`}
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Ask about an incident…"
+          placeholder={knowledgeSource === 'incidents' ? 'Ask about an incident…' : `Ask about ${websiteName ?? 'this website'}…`}
           className="block min-h-12 w-full resize-none bg-transparent px-2.5 py-2.5 text-base leading-6 sm:text-[15px] text-slate-900 outline-none placeholder:text-slate-500 dark:text-white dark:placeholder:text-slate-400"
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -82,9 +84,6 @@ export function ChatInput({ input, setInput, onSubmit, onStop, isLoading, select
             </DropdownMenuContent>
           </DropdownMenu> : <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:bg-white/8 dark:text-slate-200"><Cpu aria-hidden="true" className="size-3.5 shrink-0 text-violet-700 dark:text-violet-300" />{CHAT_MODELS.find(({ id }) => id === selectedModel)?.name ?? selectedModel}</span>}
 
-          <span className="hidden text-xs text-slate-600 sm:inline dark:text-slate-300">
-            <kbd className="font-sans font-medium">Enter</kbd> to send · <kbd className="font-sans font-medium">Shift + Enter</kbd> for a new line
-          </span>
           {isLoading ? (
             <button type="button" onClick={onStop} aria-label="Stop response" className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-700 text-white hover:bg-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500">
               <Square aria-hidden="true" className="size-3.5 fill-current" />

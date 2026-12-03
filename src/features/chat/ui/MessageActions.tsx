@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { visibleEvidence } from './visible-evidence';
 import type { ChatMessage } from '../types';
 
 export type Rating = 'helpful' | 'unhelpful';
@@ -70,6 +71,8 @@ export function MessageActions({ message, onFeedback, onOpenEvidence }: {
     }
   }
 
+  const evidenceCount = visibleEvidence(message).length;
+  const evidenceLabel = message.sources?.some(({ documentationUrl }) => documentationUrl) ? 'View sources' : 'View evidence';
   const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-violet-500/10 focus-visible:outline-2 focus-visible:outline-violet-500 disabled:opacity-65';
   const selected = 'bg-violet-100 text-violet-800 dark:bg-violet-500/25 dark:text-violet-200';
 
@@ -94,8 +97,8 @@ export function MessageActions({ message, onFeedback, onOpenEvidence }: {
             </button>
           );
         })}
-        {Boolean(message.sources?.length) && (
-          <button type="button" onClick={onOpenEvidence} className={`${button} text-violet-700 dark:text-violet-300`}>View evidence ({message.sources?.length})</button>
+        {evidenceCount > 0 && (
+          <button type="button" onClick={onOpenEvidence} className={`${button} text-violet-700 dark:text-violet-300`}>{evidenceLabel} ({evidenceCount})</button>
         )}
       </div>
       {copyStatus === 'failed' && <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">Couldn’t copy automatically. Select the answer to copy it manually.</p>}

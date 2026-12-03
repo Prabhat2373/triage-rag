@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db';
 import { tickets } from '@/db/schema';
 import { sanitizeText } from '@/features/privacy/redact';
+import { documentationLink } from '../stackconsole-url';
 import type { SourceItem } from '../types';
 
 export const incidentEvidenceFields = {
@@ -19,7 +20,9 @@ export async function loadCurrentIncidentEvidence(orgId: number, ticketCodes: st
 }
 
 export function redactSource(source: SourceItem): SourceItem {
+  const documentationUrl = documentationLink(source.documentationUrl);
   return {
+    ...(documentationUrl ? { documentationUrl, websiteSourceId: source.websiteSourceId } : {}),
     ticketCode: sanitizeText(source.ticketCode).sanitized,
     title: sanitizeText(source.title).sanitized,
     category: sanitizeText(source.category).sanitized,

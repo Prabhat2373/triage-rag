@@ -9,7 +9,7 @@ import { getSessionMessagesAction } from '@/features/chat/actions';
 import { DEFAULT_CHAT_MODEL, isChatModel, type ChatModelOption } from '../models/catalog';
 import type { ChatMessage, ChatSessionSummary } from '../types';
 
-type Props = { incidentSuggestions: IncidentSuggestionState; modelOptions: ChatModelOption[] };
+type Props = { incidentSuggestions: IncidentSuggestionState; modelOptions: ChatModelOption[]; websites: { id: number; name: string }[] };
 type History = { messages: ChatMessage[] } | { error: string };
 
 export function CopilotPageClient(props: Props) {
@@ -18,7 +18,7 @@ export function CopilotPageClient(props: Props) {
   return <ActiveConversation key={viewKey} {...props} />;
 }
 
-function ActiveConversation({ incidentSuggestions, modelOptions }: Props) {
+function ActiveConversation({ incidentSuggestions, modelOptions, websites }: Props) {
   const {
     activeChat,
     setActiveChat,
@@ -65,6 +65,7 @@ function ActiveConversation({ incidentSuggestions, modelOptions }: Props) {
 
   return (
     <ChatInterface
+      websites={websites}
       incidentSuggestions={incidentSuggestions}
       initialChatMessages={history?.messages ?? []}
       activeSessionId={activeChat.sessionId}

@@ -3,17 +3,27 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { documentationLink } from '../stackconsole-url';
+import type { SourceItem } from '../types';
 
 interface Props {
   content: string;
+  sources?: SourceItem[];
   onCitationClick: (code: string) => void;
 }
 
-function parseCitations(child: React.ReactNode, onCitationClick: (code: string) => void): React.ReactNode {
+function parseCitations(child: React.ReactNode, onCitationClick: (code: string) => void, sources: SourceItem[]): React.ReactNode {
   if (typeof child === 'string') {
-    const parts = child.split(/(\[(?:TKT|GH)-\d+\])/g);
+    const parts = child.split(/(\[(?:TKT|GH|DOC)-\d+\])/g);
     if (parts.length === 1) return child;
     return parts.map((part, i) => {
+      if (/^\[DOC-\d+\]$/.test(part)) {
+        const source = sources.find(({ ticketCode }) => ticketCode === part.slice(1, -1));
+        const url = documentationLink(source?.documentationUrl);
+        if (url) {
+          return <a key={i} href={url} target="_blank" rel="noreferrer" className="font-semibold text-violet-700 underline dark:text-violet-300">{part}</a>;
+        }
+      }
       if (/^\[(?:TKT|GH)-\d+\]$/.test(part)) {
         return (
           <span
@@ -41,31 +51,34 @@ function parseCitations(child: React.ReactNode, onCitationClick: (code: string) 
     });
   }
   if (Array.isArray(child)) {
-    return child.map((c, i) => <React.Fragment key={i}>{parseCitations(c, onCitationClick)}</React.Fragment>);
+    return child.map((c, i) => <React.Fragment key={i}>{parseCitations(c, onCitationClick, sources)}</React.Fragment>);
   }
   if (React.isValidElement(child)) {
     const elementProps = child.props as { children?: React.ReactNode; role?: string };
-    if (elementProps?.role === 'button') {
+    if (elementProps?.role === 'button' || child.type === 'a' || child.type === 'code') {
       return child;
     }
     if (elementProps && elementProps.children) {
       return React.cloneElement(child as React.ReactElement<{ children?: React.ReactNode; role?: string }>, {
-        children: parseCitations(elementProps.children, onCitationClick),
+        children: parseCitations(elementProps.children, onCitationClick, sources),
       });
     }
   }
   return child;
 }
 
-export function MarkdownRenderer({ content, onCitationClick }: Props) {
+export function MarkdownRenderer({ content, sources = [], onCitationClick }: Props) {
   return (
     <div className="prose dark:prose-invert max-w-none break-words text-[15px] leading-7">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          a: ({ href, children }) => sources.some((source) => source.documentationUrl)
+            ? <>{children}</>
+            : <a href={href}>{children}</a>,
           p: ({ children }) => (
             <p className="mb-4 last:mb-0 leading-7 text-slate-800 dark:text-slate-200">
-              {parseCitations(children, onCitationClick)}
+              {parseCitations(children, onCitationClick, sources)}
             </p>
           ),
           strong: ({ children }) => (
@@ -85,7 +98,7 @@ export function MarkdownRenderer({ content, onCitationClick }: Props) {
           ),
           li: ({ children }) => (
             <li className="leading-7 text-slate-800 dark:text-slate-200">
-              {parseCitations(children, onCitationClick)}
+              {parseCitations(children, onCitationClick, sources)}
             </li>
           ),
           pre: ({ children }) => (

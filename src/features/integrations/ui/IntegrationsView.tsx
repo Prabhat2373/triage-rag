@@ -3,6 +3,7 @@
 import React, { useId, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { TextInput } from '@/components/forms/TextInput';
+import { WebsiteSources } from './WebsiteSources';
 import { GitHubImport, type GitHubConnection } from './GitHubImport';
 import { Webhook, CheckCircle2, AlertCircle, Plus, Send } from 'lucide-react';
 import { testIntegration, saveIntegration } from '@/features/integrations/actions';
@@ -84,6 +85,8 @@ export function IntegrationsView({ auth, integrations, githubConnection }: Props
       </div>
 
       <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <h2 className="text-base font-semibold">Data sources</h2>
+        <WebsiteSources canManage={auth.canManageIntegrations} />
         <GitHubImport canManage={auth.canManageIntegrations} connection={githubConnection} />
         <h2 className="pt-2 text-base font-semibold">Notification webhooks</h2>
         {integrations.length === 0 && <p className="rounded-xl border border-dashed border-[var(--ui-line)] p-4 text-sm text-slate-600 dark:text-slate-300">No webhooks connected yet.</p>}

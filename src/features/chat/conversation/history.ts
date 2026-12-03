@@ -31,7 +31,7 @@ export async function readChatHistory(sessionId: number): Promise<ChatMessage[]>
       role: message.role === 'assistant' ? 'assistant' : 'user',
       content,
       model: message.model ?? undefined,
-      sources: sources && topic ? selectRelevantEvidence(topic, sources) : sources,
+      sources: sources && topic && !sources.some((source) => source.documentationUrl) ? selectRelevantEvidence(topic, sources) : sources,
       retrievalLatencyMs: message.retrievalLatencyMs ?? undefined,
       redactedCount: message.redactedCount ?? 0,
     };

@@ -1,0 +1,2 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+ALTER TABLE website_sections ADD COLUMN IF NOT EXISTS embedding vector(768);

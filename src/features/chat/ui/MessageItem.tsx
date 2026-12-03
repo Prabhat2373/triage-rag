@@ -70,7 +70,7 @@ export function MessageItem({
             <ResponseProgress sourceCount={message.sources?.length} />
           ) : (
             <>
-              {message.content && <MarkdownRenderer content={message.content} onCitationClick={onCitationClick} />}
+              {message.content && <MarkdownRenderer content={message.content} sources={message.sources} onCitationClick={onCitationClick} />}
               {isStreaming && (
                 <span className="inline-block w-1.5 h-3.5 bg-violet-500 motion-safe:animate-pulse ml-0.5 align-middle" />
               )}

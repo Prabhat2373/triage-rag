@@ -1,5 +1,5 @@
 import { pgTable, serial, text, timestamp, vector, index, integer, boolean } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 
 export const organizations = pgTable('organizations', {
   id: serial('id').primaryKey(),
@@ -182,3 +182,36 @@ export type ChatSession = typeof chatSessions.$inferSelect;
 export type NewChatSession = typeof chatSessions.$inferInsert;
 export type ChatMessageRecord = typeof chatMessages.$inferSelect;
 export type NewChatMessageRecord = typeof chatMessages.$inferInsert;
+
+
+export function documentationSearchVector(columns: Record<'title' | 'heading' | 'body', unknown>) {
+  return sql`(setweight(to_tsvector('english', ${columns.title}), 'A') ||
+    setweight(to_tsvector('english', ${columns.heading}), 'B') ||
+    setweight(to_tsvector('english', ${columns.body}), 'C'))`;
+}
+
+export const websiteSources = pgTable('website_sources', {
+  id: serial('id').primaryKey(),
+  orgId: integer('org_id').notNull().references(() => organizations.id),
+  name: text('name').notNull(),
+  url: text('url').notNull(),
+  status: text('status').notNull().default('queued'),
+  pages: integer('pages').notNull().default(0),
+  sections: integer('sections').notNull().default(0),
+  error: text('error'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('website_sources_org_idx').on(table.orgId)]);
+
+export const websiteSections = pgTable('website_sections', {
+  id: serial('id').primaryKey(),
+  sourceId: integer('source_id').notNull().references(() => websiteSources.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  title: text('title').notNull(),
+  heading: text('heading').notNull(),
+  body: text('body').notNull(),
+  embedding: vector('embedding', { dimensions: 768 }),
+  embeddingProvider: text('embedding_provider'),
+}, (table) => [
+  index('website_sections_source_idx').on(table.sourceId),
+  index('website_sections_search_idx').using('gin', documentationSearchVector(table)),
+]);

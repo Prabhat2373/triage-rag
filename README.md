@@ -99,3 +99,25 @@ The demo offers a public chat with 56 fictional, read-only incidents. There is n
 Set `GOOGLE_GENERATIVE_AI_API_KEY` to enable chat. Gemini generates every demo chat reply and uses relevant sample incidents when available. The demo searches the sample records by text. The sample knowledge base and guide remain available without a key. For a public demo that uses your Gemini quota, apply a gateway rate limit to `POST /api/demo/chat`. In demo-only deployments, apply the same limit to the existing `POST /api/chat` demo endpoint.
 
 Leave `DEMO_MODE` unset or set it to `false` for the normal app.
+
+## Public website data sources
+
+For an existing database, apply the website schema before deploying the code:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-sources.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-embeddings.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-embedding-provider.sql
+```
+
+Open **Integrations → Data sources → Public websites**, enter a name and a public HTTPS website or sitemap URL, then select **Add and sync**. For example, add `https://admindoc.stackconsole.io/` as **StackConsole Admin Docs**. Once indexed, choose the source by name in the chat header. **Sync again** refreshes the index while preserving the previous version until the refresh succeeds. GitHub issue imports remain available under **Data sources** and can be searched through **Incidents**.
+
+A sync reads up to 1,000 same-origin URLs and has a 275-second crawl and indexing budget. Website embeddings default to Gemini when `GOOGLE_GENERATIVE_AI_API_KEY` is configured. Set `WEBSITE_EMBEDDING_PROVIDER=ollama` to use local embeddings. Run `ollama pull nomic-embed-text` on the Ollama host and ensure the app server can reach it. Use **Sync again** after changing providers to regenerate the website vectors. Chat combines semantic and keyword rankings when embeddings are available. For larger websites, use a sitemap that lists only the pages you want to index. Pages must expose their content in the HTML response. The app reports when a crawl reaches a limit.
+
+If you previously used the standalone StackConsole importer, remove its old database table and search index:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/remove-legacy-documentation.sql
+```
+
+To start fresh with a previously synced website, use **Remove** on that entry under **Public websites** before adding it again.
