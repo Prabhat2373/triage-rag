@@ -73,7 +73,10 @@ export function DashboardProvider({
       if (replace) window.history.replaceState(null, '', url);
       else window.history.pushState(null, '', url);
     }
-    if (id === null) setDraft((current) => ({ version: current.version + 1, sessionId: null }));
+    if (id === null) {
+      setDraft((current) => ({ version: current.version + 1, sessionId: null }));
+      setSelectedModel(DEFAULT_CHAT_MODEL);
+    }
     setEvidenceOpen(false);
     setEvidenceCount(0);
   }

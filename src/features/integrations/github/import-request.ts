@@ -1,3 +1,4 @@
+import { incidentsEnabled } from '@/features/incidents/config';
 import { readBoundedJson } from '@/lib/http/read-json';
 import { db } from '@/db';
 import { githubConnections } from '@/db/schema';
@@ -7,6 +8,8 @@ import { saveResolvedIncidents } from '@/features/incidents/save-incidents';
 import { fetchGitHubIncidents, GitHubImportError, readGitHubInput } from '@/features/integrations/github/issues';
 
 export async function importGitHubRequest(request: Request) {
+  if (!incidentsEnabled()) return Response.json({ error: 'Incident imports are disabled.' }, { status: 403 });
+
   const auth = await getAuthContext();
   if (!auth?.canManageIntegrations) return Response.json({ error: 'Only workspace administrators can import GitHub issues.' }, { status: 403 });
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {

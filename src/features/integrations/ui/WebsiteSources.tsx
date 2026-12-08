@@ -1,17 +1,47 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { MAX_CRAWL_PATHS_LENGTH } from '../websites/crawl-paths';
 import { Globe, LoaderCircle } from 'lucide-react';
 
-type Website = { id: number; name: string; url: string; status: string; pages: number; sections: number; error: string | null };
+type Website = { id: number; name: string; url: string; includedPaths: string[]; excludedPaths: string[]; status: string; pages: number; sections: number; error: string | null };
 
 const button = 'rounded-lg border border-[var(--ui-line)] px-3 py-2 text-sm font-medium disabled:opacity-50';
 const input = 'min-w-0 rounded-lg border border-[var(--ui-line)] bg-transparent px-3 py-2 text-sm';
+
+function CrawlPathsField({ kind, value, onChange }: {
+  kind: 'included' | 'excluded';
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const included = kind === 'included';
+  return (
+    <label className="grid gap-1 text-sm font-medium">
+      {included ? 'Included paths' : 'Excluded paths'}
+      <textarea
+        className={input}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={included ? '/docs\n/guides/*' : '/overview\n/app/*'}
+        maxLength={MAX_CRAWL_PATHS_LENGTH}
+        rows={2}
+      />
+      <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+        {included
+          ? 'Crawl only the listed pages. Add /* to include subpages. Leave blank to crawl the whole site.'
+          : 'Skip these paths and their subpages, even when they are included.'} Enter one path per line.
+      </span>
+    </label>
+  );
+}
 
 export function WebsiteSources({ canManage }: { canManage: boolean }) {
   const [sources, setSources] = useState<Website[] | null>(null);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
+  const [includedPaths, setIncludedPaths] = useState('');
+  const [excludedPaths, setExcludedPaths] = useState('');
+  const [editing, setEditing] = useState<{ id: number; includedPaths: string; excludedPaths: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -62,9 +92,11 @@ export function WebsiteSources({ canManage }: { canManage: boolean }) {
 
   async function add(event: FormEvent) {
     event.preventDefault();
-    if (await update({ name, url })) {
+    if (await update({ name, url, includedPaths, excludedPaths })) {
       setName('');
       setUrl('');
+      setIncludedPaths('');
+      setExcludedPaths('');
     }
   }
 
@@ -80,10 +112,26 @@ export function WebsiteSources({ canManage }: { canManage: boolean }) {
             <span className="capitalize">{source.status}</span>
             <span>{source.pages} pages · {source.sections} indexed sections</span>
           </p>
+          {source.includedPaths.length > 0 && (
+            <p className="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">
+              Included paths · {source.includedPaths.join(', ')}
+            </p>
+          )}
+          {source.excludedPaths.length > 0 && (
+            <p className="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">
+              Excluded paths · {source.excludedPaths.join(', ')}
+            </p>
+          )}
           {source.status === 'paused' && <p className="mt-1 text-xs text-slate-500">Restarting starts a new crawl.</p>}
           {source.error && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{source.error}</p>}
         </div>
-        {canManage && <div className="flex gap-2">
+        {canManage && <div className="flex flex-wrap gap-2">
+          {!syncing && (
+            <button type="button" className={button} disabled={busy} onClick={() => {
+              setError('');
+              setEditing({ id: source.id, includedPaths: source.includedPaths.join('\n'), excludedPaths: source.excludedPaths.join('\n') });
+            }}>Edit crawl paths</button>
+          )}
           {syncing ? (
             <button type="button" className={button} disabled={busy} onClick={() => void update({ id: source.id, action: 'pause' })}>Pause sync</button>
           ) : (
@@ -95,6 +143,21 @@ export function WebsiteSources({ canManage }: { canManage: boolean }) {
             if (window.confirm(`Remove ${source.name} and its indexed content?`)) void update({ id: source.id, action: 'delete' });
           }}>Remove</button>
         </div>}
+        {canManage && editing?.id === source.id && (
+          <form className="w-full space-y-2 border-t border-[var(--ui-line)] pt-3" onSubmit={async (event) => {
+            event.preventDefault();
+            if (await update(editing)) setEditing(null);
+          }}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <CrawlPathsField kind="included" value={editing.includedPaths} onChange={(includedPaths) => setEditing({ ...editing, includedPaths })} />
+              <CrawlPathsField kind="excluded" value={editing.excludedPaths} onChange={(excludedPaths) => setEditing({ ...editing, excludedPaths })} />
+            </div>
+            <div className="flex gap-2">
+              <button className={button} disabled={busy || syncing}>Save and sync</button>
+              <button type="button" className={button} disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
       </div>
     );
   }
@@ -107,6 +170,10 @@ export function WebsiteSources({ canManage }: { canManage: boolean }) {
           <input className={input} aria-label="Source name" placeholder="Source name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
           <input className={input} aria-label="Website or sitemap URL" placeholder="https://docs.example.com/" type="url" value={url} onChange={(e) => setUrl(e.target.value)} required maxLength={2048} />
           <button className={button} disabled={busy || !!loadError}>Add and sync</button>
+          <div className="grid gap-3 sm:col-span-full sm:grid-cols-2">
+            <CrawlPathsField kind="included" value={includedPaths} onChange={setIncludedPaths} />
+            <CrawlPathsField kind="excluded" value={excludedPaths} onChange={setExcludedPaths} />
+          </div>
         </form>
       )}
       {(error || loadError) && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error || loadError}</p>}

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { documentationSearchVector, websiteSections, websiteSources } from '@/db/schema';
 import { canEmbedWebsite, embedWebsiteQuery, websiteEmbeddingProvider } from '@/features/integrations/websites/embeddings';
@@ -12,7 +12,11 @@ const fields = {
   body: websiteSections.body,
 };
 
-export async function retrieveDocumentation(query: string, website: { id: number; orgId: number }, signal: AbortSignal) {
+export async function retrieveDocumentation(query: string, website: { id: number; orgId: number }, signal: AbortSignal, options?: {
+  detailed: boolean;
+  topic?: string;
+  previousUrls: string[];
+}) {
   const startedAt = Date.now();
   const scope = and(eq(websiteSources.orgId, website.orgId), eq(websiteSources.id, website.id));
   const [source] = await db.select({ sections: websiteSources.sections }).from(websiteSources).where(scope).limit(1);
@@ -22,8 +26,23 @@ export async function retrieveDocumentation(query: string, website: { id: number
 
   const sourceScope = eq(websiteSections.sourceId, website.id);
   const document = documentationSearchVector(websiteSections);
-  const search = sql`(SELECT to_tsquery('simple', string_agg(quote_literal(term), ' | '))
+  // Keep the indexed lookup for exact identifiers. Split separators in a second
+  // vector so natural questions also match the individual words inside flags.
+  const exactSearch = sql`(SELECT to_tsquery('simple', string_agg(quote_literal(term), ' | '))
     FROM unnest(tsvector_to_array(to_tsvector('english', ${query}))) AS words(term))`;
+  const normalizedText = (value: unknown) => sql`regexp_replace(${value}, '[_-]+', ' ', 'g')`;
+  const normalizedDocument = sql`to_tsvector('english',
+    ${normalizedText(sql`concat_ws(' ', ${websiteSections.title}, ${websiteSections.heading}, ${websiteSections.body})`)})`;
+  const searchTerms = (text: string) => sql`(SELECT array_agg(term) FROM
+    unnest(tsvector_to_array(to_tsvector('english', ${normalizedText(text)}))) AS words(term)
+    WHERE term NOT IN ('configur', 'enabl', 'disabl', 'set', 'flag', 'featur', 'follow', 'question', 'step', 'guid', 'complet', 'end', 'walkthrough'))`;
+  const countMatchedTerms = (text: string) => sql`(SELECT count(*) FROM unnest(${searchTerms(text)}) AS words(term)
+    WHERE term = ANY(tsvector_to_array(${normalizedDocument})))`;
+  const matchedTerms = countMatchedTerms(query);
+  const topicRank = options?.topic ? [desc(countMatchedTerms(options.topic))] : [];
+  const exactRank = sql`ts_rank_cd(${document}, ${exactSearch}, 32)`;
+  const identifierSearch = sql`(SELECT to_tsquery('simple', string_agg(quote_literal(match[1]), ' | '))
+    FROM regexp_matches(lower(${query}), '([a-z0-9]+(?:_[a-z0-9]+)+)', 'g') AS match)`;
 
   let embeddingLatencyMs = 0;
   async function semanticSearch() {
@@ -47,10 +66,22 @@ export async function retrieveDocumentation(query: string, website: { id: number
     }
   }
 
-  const [keywordRows, semanticRows] = await Promise.all([
-    db.select(fields).from(websiteSections).where(and(sourceScope, sql`${document} @@ ${search}`))
-      .orderBy(desc(sql`ts_rank_cd(${document}, ${search}, 32)`), websiteSections.id).limit(8),
+  const [keywordRows, semanticRows, previousRows] = await Promise.all([
+    db.select(fields).from(websiteSections)
+      .where(and(sourceScope, sql`(${document} @@ ${exactSearch} OR ${matchedTerms} >= 2)`))
+      .orderBy(
+        desc(sql`coalesce(${document} @@ ${identifierSearch}, false)`),
+        ...topicRank,
+        desc(matchedTerms),
+        desc(exactRank),
+        websiteSections.id,
+      ).limit(8),
     semanticSearch(),
+    options?.previousUrls.length
+      ? db.selectDistinctOn([websiteSections.url], fields).from(websiteSections)
+        .where(and(sourceScope, inArray(websiteSections.url, options.previousUrls)))
+        .orderBy(websiteSections.url, websiteSections.id)
+      : [],
   ]);
   signal.throwIfAborted();
 
@@ -67,9 +98,18 @@ export async function retrieveDocumentation(query: string, website: { id: number
     ...scores.values(),
   ].sort((left, right) => right.score - left.score);
 
+  // Keep a small amount of current evidence from the preceding reply and
+  // leave the rest of the budget for newly retrieved sections.
+  const retained = previousRows.slice(0, 2).map((row) => ({
+    row, matchKind: 'keyword' as const, similarity: 0,
+  }));
+  const retainedIds = new Set(retained.map(({ row }) => row.id));
+  const selected = [...retained, ...ranked.filter(({ row }) => !retainedIds.has(row.id))]
+    .slice(0, options?.detailed ? 8 : 4);
+
   return {
     indexEmpty: false,
-    sources: ranked.slice(0, 4).map(({ row, matchKind, similarity }, index) => redactSource({
+    sources: selected.map(({ row, matchKind, similarity }, index) => redactSource({
       ticketCode: `DOC-${index + 1}`,
       documentationUrl: row.url,
       websiteSourceId: website.id,

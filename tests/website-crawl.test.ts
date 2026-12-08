@@ -29,3 +29,40 @@ test('discovers sibling pages and nested sitemaps and indexes full page content'
   assert.equal(guide.map(({ body }) => body).join(''), longText);
   assert.ok(result.sections.some(({ body }) => body === 'Found only in the sitemap'));
 });
+
+test('skips excluded branches from links, sitemaps, and redirects before applying the crawl limit', async () => {
+  const visited: string[] = [];
+  const pages = new Map([
+    ['/', '<html><main><a href="/app">App</a><a href="/app-guide">Guide</a><a href="/redirect">Redirect</a></main></html>'],
+    ['/robots.txt', 'Sitemap: https://docs.example/sitemap.xml'],
+    ['/sitemap.xml', '<urlset>' + Array.from({ length: 1100 }, (_, i) =>
+      `<url><loc>https://docs.example/overview/${i}</loc></url>`).join('') + '</urlset>'],
+    ['/app-guide', '<html><main>Public guide</main></html>'],
+  ]);
+  const result = await crawlWebsite(new URL('https://docs.example/'), new AbortController().signal,
+    async () => {}, async (url) => {
+      visited.push(url.pathname);
+      if (url.pathname === '/redirect') return { body: '', redirect: '/%61pp/private' };
+      return { body: pages.get(url.pathname) ?? '' };
+    }, ['/app', '/overview']);
+  assert.deepEqual(visited.sort(), ['/', '/app-guide', '/redirect', '/robots.txt', '/sitemap.xml']);
+  assert.equal(result.limited, false);
+  assert.ok(result.sections.some(({ body }) => body === 'Public guide'));
+});
+
+test('fetches only exact included pages or explicitly included branches', async () => {
+  const visited: string[] = [];
+  const pages = new Map([
+    ['/docs', '<html><main><a href="/docs/topic">Topic</a><a href="/outside.xml">Outside</a></main></html>'],
+    ['/guides', '<html><main><a href="/guides/setup">Setup</a><a href="/guides/private">Private</a></main></html>'],
+    ['/guides/setup', '<html><main>Setup guide</main></html>'],
+  ]);
+  const result = await crawlWebsite(new URL('https://docs.example/'), new AbortController().signal,
+    async () => {}, async (url) => {
+      visited.push(url.pathname);
+      return { body: pages.get(url.pathname) ?? '' };
+    }, ['/guides/private'], ['/docs', '/guides/*']);
+
+  assert.deepEqual(visited.sort(), ['/docs', '/guides', '/guides/setup']);
+  assert.equal(result.pages, 3);
+});

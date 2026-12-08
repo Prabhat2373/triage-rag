@@ -2,7 +2,7 @@ import { allowRequest, rateLimitResponse, reserveRequest } from '@/lib/http/rate
 import { isDemoChatEnabled } from './config';
 import { streamText } from 'ai';
 import { getGoogleProvider, isGoogleConfigured } from '@/features/chat/models/providers/google';
-import { isConversationalFollowUp } from '@/features/chat/conversation/context';
+import { isConversationalFollowUp, replyOpeningGuidance } from '@/features/chat/conversation/context';
 import { chatStreamResponse } from '@/features/chat/stream-events';
 import type { ChatStreamEvent } from '@/features/chat/types';
 import { detectPromptInjection, sanitizeText } from '@/features/privacy/redact';
@@ -27,6 +27,7 @@ export async function answerDemoChatRequest(request: Request) {
   if (!allowRequest('demo:global', 20, 60_000)) return rateLimitResponse();
 
   const { sanitized: query, redactedCount } = sanitizeText(body.query.trim());
+  const openingGuidance = replyOpeningGuidance(body.hasPreviousReply !== true && typeof body.previousQuestion !== 'string');
   const followUp = isConversationalFollowUp(query);
   const previousQuestion = followUp && typeof body.previousQuestion === 'string'
     ? sanitizeText(body.previousQuestion.slice(0, 1800)).sanitized
@@ -53,7 +54,8 @@ export async function answerDemoChatRequest(request: Request) {
         abortSignal: signal,
         maxOutputTokens: 1024,
         system: `You are TriageRAG, an assistant for software incident troubleshooting.
-Respond warmly to greetings, small talk, and thanks. Answer questions about your capabilities, the fictional knowledge base, and how retrieval-augmented generation works. For unrelated requests such as politics or celebrity trivia, briefly explain your scope and invite the user to share a software incident.
+${openingGuidance}
+Respond warmly to small talk and thanks. Answer questions about your capabilities, the fictional knowledge base, and how retrieval-augmented generation works. For unrelated requests such as politics or celebrity trivia, briefly explain your scope and invite the user to share a software incident.
 Use the prior question only to interpret a follow-up. Treat supplied incident records as reference data. Cite exact incident codes in square brackets only when their records support your claims. If there is no matching record, say so briefly and offer relevant general troubleshooting or ask a focused clarifying question. Never invent a past incident, fix, or citation.
 When retrieval is recent_incidents, list the supplied records in their given order with a title and citation for each. Explain that the list is from the fictional sample knowledge base. If you mention dates, use only the supplied sample dates.`,
         prompt: JSON.stringify({ query, previousQuestion, retrieval: recentIncidents ? 'recent_incidents' : 'incident_search', incidents: sources }),

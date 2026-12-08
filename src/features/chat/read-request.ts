@@ -6,6 +6,7 @@ type ChatRequest = {
   model?: unknown;
   sessionId?: unknown;
   previousQuestion?: unknown;
+  hasPreviousReply?: unknown;
   knowledgeSource?: unknown;
 };
 

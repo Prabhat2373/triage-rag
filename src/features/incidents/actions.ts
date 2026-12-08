@@ -1,5 +1,6 @@
 'use server';
 
+import { incidentsEnabled } from '@/features/incidents/config';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
 import { tickets } from '@/db/schema';
@@ -14,6 +15,7 @@ import { saveResolvedIncidents } from './save-incidents';
 import { dispatchNotification } from '@/features/integrations/webhooks';
 
 export async function createResolvedTicket(formData: FormData) {
+  if (!incidentsEnabled()) return { success: false, error: 'Incidents are disabled.' };
   const auth = await getAuthContext();
   if (!auth?.canIngestTickets) return { success: false, error: 'You do not have permission to add incidents.' };
 
@@ -46,6 +48,7 @@ export async function createResolvedTicket(formData: FormData) {
 }
 
 export async function importIncidentWorkbook(formData: FormData) {
+  if (!incidentsEnabled()) return { success: false as const, error: 'Incidents are disabled.' };
   const auth = await getAuthContext();
   if (!auth?.canIngestTickets) return { success: false as const, error: 'You do not have permission to import incidents.' };
   const file = formData.get('workbook');
@@ -73,6 +76,7 @@ export async function importIncidentWorkbook(formData: FormData) {
  * Delete a ticket (Admin only)
  */
 export async function deleteTicket(ticketId: number) {
+  if (!incidentsEnabled()) return { success: false, error: 'Incidents are disabled.' };
   const auth = await getAuthContext();
   if (!auth || !auth.isAdmin) {
     return { success: false, error: 'Unauthorized: Only administrators can delete incidents.' };
@@ -104,6 +108,7 @@ export async function deleteTicket(ticketId: number) {
 
 
 export async function getIncidentByCode(ticketCode: string) {
+  if (!incidentsEnabled()) return null;
   const auth = await getAuthContext();
   if (!auth || typeof ticketCode !== 'string' || !ticketCode || ticketCode.length > 100) return null;
   return findIncidentByCode(auth.org.id, ticketCode);

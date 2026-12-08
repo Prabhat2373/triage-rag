@@ -1,3 +1,4 @@
+import { incidentsEnabled } from '@/features/incidents/config';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { chatMessages, chatSessions } from '@/db/schema';
@@ -26,11 +27,12 @@ export async function readChatHistory(sessionId: number, before?: number) {
     .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id)).limit(41);
   const page = rows.slice(0, 40).reverse();
 
+  const includeIncidents = incidentsEnabled();
   let topic = '';
   const messages: ChatMessage[] = page.map((message) => {
     const content = sanitizeText(message.content).sanitized;
     if (message.role === 'user' && !isGreetingOrAcknowledgment(content) && (!topic || !isConversationalFollowUp(content))) topic = content;
-    const sources = readSources(message.sources);
+    const sources = readSources(message.sources)?.filter((source) => includeIncidents || source.documentationUrl);
     return {
       id: `msg-${message.id}`,
       role: message.role === 'assistant' ? 'assistant' : 'user',
@@ -47,16 +49,18 @@ export async function readChatHistory(sessionId: number, before?: number) {
 export async function readRecentChatContext(sessionId: number) {
   const rows = await db.select({ role: chatMessages.role, content: chatMessages.content, sources: chatMessages.sources })
     .from(chatMessages).where(eq(chatMessages.sessionId, sessionId))
-    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id)).limit(6);
+    .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id)).limit(12);
   const questionIndex = rows.findIndex((row) => row.role === 'user' && !isGreetingOrAcknowledgment(row.content));
-  if (questionIndex < 0) return { previousQuestion: undefined, sources: [] };
+  if (questionIndex < 0) return { previousQuestion: undefined, previousAnswer: undefined, sources: [] };
 
   const reply = rows[questionIndex - 1];
   const topic = rows.slice(questionIndex).find((row) => row.role === 'user' && !isConversationalFollowUp(row.content) && !isGreetingOrAcknowledgment(row.content));
   const sources = reply?.role === 'assistant' ? readSources(reply.sources) ?? [] : [];
   return {
-    previousQuestion: rows[questionIndex].content,
-    sources: topic ? selectRelevantEvidence(sanitizeText(topic.content).sanitized, sources) : sources,
+    previousQuestion: topic?.content ?? rows[questionIndex].content,
+    previousAnswer: reply?.role === 'assistant' ? reply.content : undefined,
+    sources: topic && !sources.some(({ documentationUrl }) => documentationUrl)
+      ? selectRelevantEvidence(sanitizeText(topic.content).sanitized, sources) : sources,
   };
 }
 

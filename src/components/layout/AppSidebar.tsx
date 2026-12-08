@@ -20,6 +20,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { logoutAction } from '@/features/accounts/actions';
+import { Modal } from '@/components/ui/Modal';
 import { deleteChatSessionAction } from '@/features/chat/actions';
 import type { ChatSessionSummary } from '@/features/chat/types';
 import type { AuthContext } from '@/features/accounts/session';
@@ -38,7 +39,7 @@ interface Props {
   onNavigate: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
-  kbCount: number;
+  kbCount: number | null;
 }
 
 export function AppSidebar({
@@ -61,6 +62,7 @@ export function AppSidebar({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [deletingId, setDeletingId] = React.useState<number | null>(null);
+  const [chatToDelete, setChatToDelete] = React.useState<{ id: number; title: string } | null>(null);
   const [deleteError, setDeleteError] = React.useState('');
 
   const handleLogout = () => {
@@ -71,15 +73,17 @@ export function AppSidebar({
     });
   };
 
-  const handleDeleteSession = async (e: React.MouseEvent, id: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (deletingId !== null) return;
+  const handleDeleteSession = async () => {
+    if (!chatToDelete || deletingId !== null) return;
+    const { id } = chatToDelete;
     setDeleteError('');
     setDeletingId(id);
     try {
       const result = await deleteChatSessionAction(id);
-      if (result.success) onSessionDeleted(id);
+      if (result.success) {
+        setChatToDelete(null);
+        onSessionDeleted(id);
+      }
       else setDeleteError('Unable to delete this conversation.');
     } catch {
       setDeleteError('Unable to delete this conversation.');
@@ -89,15 +93,15 @@ export function AppSidebar({
   };
 
   const navItems = [
-    { label: 'Incident copilot', href: '/', icon: Terminal },
-    { label: 'Knowledge base', href: '/knowledge-base', icon: Database, badge: kbCount },
+    { label: kbCount === null ? 'Website copilot' : 'Incident copilot', href: '/', icon: Terminal },
+    ...(kbCount === null ? [] : [{ label: 'Knowledge base', href: '/knowledge-base', icon: Database, badge: kbCount }]),
     { label: 'Integrations', href: '/integrations', icon: Webhook },
     { label: 'Observability', href: '/observability', icon: Activity },
     ...(auth.isAdmin ? [{ label: 'Audit log', href: '/audit', icon: Shield }] : []),
   ];
 
   return (
-    <aside className="w-64 sm:w-68 border-r border-slate-200 dark:border-white/10 bg-[#f2eff8] dark:bg-[#1e1b28] flex flex-col justify-between shrink-0 select-none transition-all duration-200 z-30 h-full overflow-hidden">
+    <aside className="w-64 sm:w-68 border-r border-slate-200 dark:border-white/10 bg-[#f9f9fd] dark:bg-[#1b1926] flex flex-col justify-between shrink-0 select-none transition-all duration-200 z-30 h-full overflow-hidden">
       {/* Top Fixed Area */}
       <div className="p-3 pb-2 shrink-0">
         {/* Brand & Collapse */}
@@ -107,7 +111,7 @@ export function AppSidebar({
               <Shield className="h-4 w-4" />
             </div>
             <div className="truncate">
-              <div className="font-bold text-xs text-slate-900 dark:text-white truncate">TriageRAG</div>
+              <div className="font-semibold text-sm tracking-tight text-slate-900 dark:text-white truncate">TriageRAG</div>
               <div className="text-xs text-slate-600 dark:text-slate-400 truncate">{auth.org.name}</div>
             </div>
           </div>
@@ -129,10 +133,10 @@ export function AppSidebar({
               router.push('/');
             }
           }}
-          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-white dark:bg-[#212121] border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-100 text-sm font-semibold hover:border-slate-300 dark:hover:border-white/20 transition shadow-2xs cursor-pointer mb-3"
+          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-white dark:bg-[#272336] border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-100 text-sm font-semibold hover:border-slate-300 dark:hover:border-white/20 transition shadow-2xs cursor-pointer mb-3"
         >
           <div className="flex items-center gap-2">
-            <Plus className="h-4 w-4 text-indigo-500" />
+            <Plus className="h-4 w-4 text-violet-700 dark:text-violet-300" />
             <span>New chat</span>
           </div>
         </button>
@@ -211,7 +215,10 @@ export function AppSidebar({
                 </button>
                 <button
                   type="button"
-                  onClick={(e) => handleDeleteSession(e, session.id)}
+                  onClick={() => {
+                    setDeleteError('');
+                    setChatToDelete(session);
+                  }}
                   disabled={deletingId === session.id}
                   className="sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-2 hover:text-red-500 rounded transition text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
                   title="Delete chat thread"
@@ -233,7 +240,7 @@ export function AppSidebar({
 
       {/* Bottom Fixed Area: Account and profile */}
       <div className="p-3 border-t border-slate-200 dark:border-white/10 space-y-2 shrink-0">
-        {deleteError && <p role="alert" className="text-xs text-red-600">{deleteError}</p>}
+
         {/* Profile Card */}
         <div className="flex items-center justify-between p-2 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/5 transition">
           <Link
@@ -279,6 +286,25 @@ export function AppSidebar({
           </div>
         </div>
       </div>
+      {chatToDelete && (
+        <Modal
+          title="Delete chat?"
+          description="This permanently deletes the conversation and all its messages."
+          onClose={() => setChatToDelete(null)}
+          busy={deletingId !== null}
+          footer={
+            <>
+              <button type="button" className="ui-button ui-button-quiet" disabled={deletingId !== null} onClick={() => setChatToDelete(null)}>Cancel</button>
+              <button type="button" className="ui-button border-transparent bg-red-700 text-white hover:bg-red-800" disabled={deletingId !== null} onClick={() => void handleDeleteSession()}>
+                {deletingId !== null ? 'Deleting…' : 'Delete chat'}
+              </button>
+            </>
+          }
+        >
+          <p className="break-words text-sm font-medium">{chatToDelete.title || 'Untitled chat'}</p>
+          {deleteError && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{deleteError}</p>}
+        </Modal>
+      )}
     </aside>
   );
 }

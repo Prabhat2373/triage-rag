@@ -19,7 +19,7 @@ const pageTitles: Record<string, string> = {
 };
 
 interface Props {
-  kbCount: number;
+  kbCount: number | null;
   initialSessionCursor: { id: number; updatedAt: string } | null;
   children: React.ReactNode;
 }
@@ -82,6 +82,7 @@ export function DashboardShell({ kbCount, initialSessionCursor, children }: Prop
 
   return (
     <div className="flex h-dvh w-full bg-[#f8f7fc] dark:bg-[#181620] text-slate-800 dark:text-slate-100 font-sans overflow-hidden transition-colors duration-200">
+      <a href="#workspace-content" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-slate-950">Skip to workspace content</a>
       {mobileSidebarOpen && (
         <button type="button" aria-label="Close workspace navigation" onClick={() => setMobileSidebarOpen(false)} className="fixed inset-0 z-30 bg-slate-950/45 lg:hidden" />
       )}
@@ -116,7 +117,7 @@ export function DashboardShell({ kbCount, initialSessionCursor, children }: Prop
           onOpenSidebar={() => setSidebarOpen(true)}
           mobileSidebarOpen={mobileSidebarOpen}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-          title={pageTitles[pathname] ?? 'Account settings'}
+          title={pathname === '/' && kbCount === null ? 'Website copilot' : pageTitles[pathname] ?? 'Account settings'}
           subtitle={pathname === '/' && activeSessionTitle ? activeSessionTitle : auth.org.name}
           incidentCount={kbCount}
           onOpenIngest={() => setIngestModalOpen(true)}
@@ -125,16 +126,16 @@ export function DashboardShell({ kbCount, initialSessionCursor, children }: Prop
           evidenceOpen={evidenceOpen}
         />
 
-        <main className="flex-1 flex overflow-hidden relative">
+        <main id="workspace-content" tabIndex={-1} className="flex-1 flex overflow-hidden relative">
           {children}
         </main>
       </div>
 
-      <IngestIncidentModal
+      {kbCount !== null && <IngestIncidentModal
         isOpen={ingestModalOpen}
         onClose={() => setIngestModalOpen(false)}
         orgName={auth.org.name}
-      />
+      />}
     </div>
   );
 }

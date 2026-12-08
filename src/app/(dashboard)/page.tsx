@@ -1,3 +1,4 @@
+import { incidentsEnabled } from '@/features/incidents/config';
 import { isDemoMode } from '@/features/demo/config';
 import { DemoChat } from '@/features/demo/DemoChat';
 import { DEMO_GEMINI_MODEL } from '@/features/demo/answer-request';
@@ -16,6 +17,9 @@ export default async function CopilotPage() {
   const auth = await getAuthContext();
   if (!auth) redirect('/login');
 
-  const [incidentSuggestions, websites] = await Promise.all([getIncidentSuggestions(auth.org.id), readyWebsiteOptions(auth.org.id)]);
+  const [incidentSuggestions, websites] = await Promise.all([
+    incidentsEnabled() ? getIncidentSuggestions(auth.org.id) : null,
+    readyWebsiteOptions(auth.org.id),
+  ]);
   return <CopilotPageClient websites={websites} incidentSuggestions={incidentSuggestions} modelOptions={getChatModelOptions()} />;
 }

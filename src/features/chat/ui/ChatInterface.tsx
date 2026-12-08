@@ -2,7 +2,7 @@
 
 import { getSessionMessagesAction } from '../actions';
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { ArrowDown, BookOpen, Database } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, BookOpen, Database, ListChecks, Search, Telescope } from 'lucide-react';
 import Link from 'next/link';
 import type { ChatModelOption } from '../models/catalog';
 import { isConversationalFollowUp, isGreetingOrAcknowledgment } from '../conversation/context';
@@ -19,11 +19,17 @@ import type { ChatMessage, ChatSessionSummary, KnowledgeSource } from '@/feature
 import { getIncidentByCode } from '@/features/incidents/actions';
 import type { IncidentRecord } from '@/features/incidents/incident-records';
 
+const websitePrompts = [
+  { label: 'Explore the website', prompt: 'What topics does this website cover?', Icon: Telescope },
+  { label: 'Find a starting point', prompt: 'Where should I start, and which pages should I read first?', Icon: ListChecks },
+  { label: 'Find common answers', prompt: 'What common questions does this website answer? Include links to the relevant pages.', Icon: Search },
+];
+
 interface Props {
   websites?: { id: number; name: string }[];
   demoIncidents?: IncidentRecord[];
   chatEndpoint?: string;
-  incidentSuggestions: IncidentSuggestionState;
+  incidentSuggestions: IncidentSuggestionState | null;
   initialChatMessages: ChatMessage[];
   initialHistoryCursor?: number | null;
   activeSessionId: number | null;
@@ -59,18 +65,22 @@ export function ChatInterface({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [input, setInput] = useState('');
-  const [knowledgeSource, setKnowledgeSource] = useState<KnowledgeSource>(() => {
+  const defaultSource: KnowledgeSource = incidentSuggestions || !websites[0]
+    ? 'incidents'
+    : `website:${websites[0].id}`;
+  const [selectedSource, setKnowledgeSource] = useState<KnowledgeSource>(() => {
     const source = initialChatMessages.findLast((message) => message.sources?.length)?.sources?.[0];
     if (source?.websiteSourceId) {
-      return websites.some(({ id }) => id === source.websiteSourceId) ? `website:${source.websiteSourceId}` : 'incidents';
+      return websites.some(({ id }) => id === source.websiteSourceId) ? `website:${source.websiteSourceId}` : defaultSource;
     }
-    return 'incidents';
+    return defaultSource;
   });
-  const websiteName = websites.find(({ id }) => `website:${id}` === knowledgeSource)?.name;
   const sourceOptions = [
-    { value: 'incidents' as const, name: 'Incidents', Icon: Database },
+    ...(incidentSuggestions ? [{ value: 'incidents' as const, name: 'Incidents', Icon: Database }] : []),
     ...websites.map(({ id, name }) => ({ value: `website:${id}` as const, name, Icon: BookOpen })),
   ];
+  const knowledgeSource = sourceOptions.some(({ value }) => value === selectedSource) ? selectedSource : defaultSource;
+  const websiteName = websites.find(({ id }) => `website:${id}` === knowledgeSource)?.name;
   const [isLoading, setIsLoading] = useState(false);
   const [evidenceMessageId, setEvidenceMessageId] = useState<ChatMessage['id']>();
   const evidenceMessage = evidenceMessageId === undefined
@@ -166,7 +176,7 @@ export function ChatInterface({
     const previousQuestion = recentMessages.findLast((message, index) =>
       message.role === 'user' && (demoIncidents
         ? !isConversationalFollowUp(message.content) && Boolean(recentMessages[index + 1]?.sources?.length)
-        : !isGreetingOrAcknowledgment(message.content))
+        : !isGreetingOrAcknowledgment(message.content) && !isConversationalFollowUp(message.content))
     )?.content.slice(0, 1800);
 
     const turn = ++requestNumber.current;
@@ -190,7 +200,7 @@ export function ChatInterface({
       const response = await fetch(chatEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: textToSend, model: selectedModel, knowledgeSource: chatEndpoint === '/api/chat' ? knowledgeSource : undefined, sessionId: activeSessionId, previousQuestion: activeSessionId == null ? previousQuestion : undefined }),
+        body: JSON.stringify({ query: textToSend, model: selectedModel, knowledgeSource: chatEndpoint === '/api/chat' ? knowledgeSource : undefined, sessionId: activeSessionId, hasPreviousReply: demoIncidents ? recentMessages.some((message) => message.role === 'assistant' && Boolean(message.content.trim())) : undefined, previousQuestion: activeSessionId == null ? previousQuestion : undefined }),
         signal: request.signal,
       });
 
@@ -245,9 +255,11 @@ export function ChatInterface({
     }
   };
 
+  const showWebsiteWelcome = messages.length === 0 && Boolean(websiteName);
+
   return (
     <div className="relative flex min-w-0 flex-1 overflow-hidden">
-      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f8f9fc] dark:bg-[#1b1924]">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[#f5f6fb] dark:bg-[#15141e]">
         {chatEndpoint === '/api/chat' && (
           <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#23202c] sm:px-6">
             <div role="group" aria-label="Knowledge source" className="mx-auto flex max-w-3xl flex-wrap items-center gap-1.5">
@@ -259,7 +271,7 @@ export function ChatInterface({
                   aria-pressed={knowledgeSource === value}
                   disabled={isLoading}
                   onClick={() => setKnowledgeSource(value)}
-                  className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-violet-500 aria-pressed:bg-violet-100 aria-pressed:text-violet-800 disabled:opacity-70 dark:text-slate-200 dark:hover:bg-white/10 dark:aria-pressed:bg-violet-500/20 dark:aria-pressed:text-violet-200"
+                  className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-violet-500 aria-pressed:bg-slate-100 aria-pressed:text-slate-950 disabled:opacity-70 dark:text-slate-200 dark:hover:bg-white/10 dark:aria-pressed:bg-white/12 dark:aria-pressed:text-white"
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
                   <span className="truncate">{name}</span>
@@ -273,14 +285,37 @@ export function ChatInterface({
             </div>
           </header>
         )}
-        <div ref={transcriptRef} onScroll={trackScroll} aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+        {showWebsiteWelcome && <div aria-hidden="true" className="min-h-0 flex-[3]" />}
+        <div ref={transcriptRef} onScroll={trackScroll} aria-label="Conversation" className={`min-h-0 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 ${showWebsiteWelcome ? 'shrink' : 'flex-1'}`}>
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
             {messages.length === 0 ? (
               knowledgeSource !== 'incidents' ? (
-                <div className="my-auto py-8">
-                  <h1 className="text-2xl font-semibold sm:text-4xl">Ask {websiteName}</h1>
-                </div>
-              ) : <ChatWelcome sample={Boolean(demoIncidents)} {...incidentSuggestions} onPrompt={handleSendMessage} />
+                <section aria-labelledby="website-welcome-title" className="py-2 sm:py-4">
+                  <span className="inline-grid size-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 dark:border-white/12 dark:bg-white/6 dark:text-slate-200">
+                    <BookOpen aria-hidden="true" className="size-5" />
+                  </span>
+                  <h1 id="website-welcome-title" className="mt-4 break-words text-2xl font-semibold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
+                    Ask {websiteName}
+                  </h1>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
+                    Ask a question about this site and follow the source links to read more.
+                  </p>
+                  <div className="mt-6 grid gap-2 sm:grid-cols-3">
+                    {websitePrompts.map(({ label, prompt, Icon }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => setInput(prompt)}
+                        className="flex min-h-11 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-violet-500 dark:border-white/12 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10"
+                      >
+                        <Icon aria-hidden="true" className="size-4 shrink-0 text-slate-500 dark:text-slate-400" />
+                        <span className="flex-1">{label}</span>
+                        <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-slate-500" />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : incidentSuggestions && <ChatWelcome sample={Boolean(demoIncidents)} {...incidentSuggestions} onPrompt={handleSendMessage} />
             ) : (
               <div className="space-y-8 py-3 sm:py-6">
                 {historyCursor !== null && (
@@ -332,6 +367,7 @@ export function ChatInterface({
           onSelectModel={onSelectModel}
           onStop={() => activeRequest.current?.abort('user-stopped')}
         />
+        {showWebsiteWelcome && <div aria-hidden="true" className="min-h-0 flex-[4]" />}
       </div>
 
       <EvidenceInspector

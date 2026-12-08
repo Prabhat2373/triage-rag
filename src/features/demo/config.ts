@@ -1,7 +1,9 @@
+import { incidentsEnabled } from '@/features/incidents/config';
+
 export function isDemoMode() {
-  return process.env.DEMO_MODE === 'true';
+  return incidentsEnabled() && process.env.DEMO_MODE === 'true';
 }
 
 export function isDemoChatEnabled() {
-  return isDemoMode() || process.env.PUBLIC_DEMO_CHAT === 'true';
+  return incidentsEnabled() && (isDemoMode() || process.env.PUBLIC_DEMO_CHAT === 'true');
 }

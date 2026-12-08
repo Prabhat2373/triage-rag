@@ -46,12 +46,12 @@ export function KnowledgeBaseView({ auth, tickets, categories, page, search, cat
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-[#212121]">
-      <div className="p-6 border-b border-slate-200 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className="workspace-page min-w-0 flex-1 flex flex-col overflow-hidden">
+      <div className="workspace-heading flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Database className="h-5 w-5 text-indigo-500" />
-            <h1 className="text-xl font-semibold tracking-tight text-slate-950 dark:text-white">Resolved incidents</h1>
+            <Database className="size-5 shrink-0 text-violet-700 dark:text-violet-300" />
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl text-slate-950 dark:text-white">Resolved incidents</h1>
           </div>
           <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Browse past issues and how they were fixed in {auth.org.name}.
@@ -72,7 +72,7 @@ export function KnowledgeBaseView({ auth, tickets, categories, page, search, cat
         )}
       </div>
 
-      <form action="/knowledge-base" className="p-4 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1a1a1a]/50">
+      <form action="/knowledge-base" className="workspace-toolbar flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-0 max-w-md">
           <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -82,7 +82,7 @@ export function KnowledgeBaseView({ auth, tickets, categories, page, search, cat
             maxLength={200}
             defaultValue={search}
             placeholder="Search by incident ID, title, or what happened…"
-            className="w-full bg-white dark:bg-[#282828] border border-slate-200 dark:border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full bg-[var(--ui-panel)] border border-slate-200 dark:border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-violet-500"
           />
         </div>
 
@@ -98,7 +98,7 @@ export function KnowledgeBaseView({ auth, tickets, categories, page, search, cat
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {deleteError && <p role="alert" className="mb-3 text-sm text-rose-700 dark:text-rose-300">{deleteError}</p>}
-        <div className="border border-slate-200 dark:border-white/10 rounded-2xl bg-white dark:bg-[#1a1a1a] shadow-xs overflow-x-auto">
+        <div className="border border-slate-200 dark:border-white/10 rounded-2xl bg-[var(--ui-panel)] shadow-xs overflow-x-auto">
           <table aria-label="Resolved incidents" className="w-full min-w-[620px] text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#222]">

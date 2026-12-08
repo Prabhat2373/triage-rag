@@ -28,18 +28,18 @@ export function AuditView({ auth, auditLogs }: Props) {
   });
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-[#212121]">
-      <div className="p-6 border-b border-slate-200 dark:border-white/10">
+    <div className="workspace-page min-w-0 flex-1 flex flex-col overflow-hidden">
+      <div className="workspace-heading">
         <div className="flex items-center gap-2 mb-1">
-          <Shield className="h-5 w-5 text-indigo-500" />
-          <h1 className="text-xl font-semibold tracking-tight text-slate-950 dark:text-white">Workspace activity</h1>
+          <Shield className="size-5 shrink-0 text-violet-700 dark:text-violet-300" />
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl text-slate-950 dark:text-white">Workspace activity</h1>
         </div>
         <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           Review copilot activity, redaction events, and administrative changes in {auth.org.name}.
         </p>
       </div>
 
-      <div className="p-4 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#1a1a1a]/50">
+      <div className="workspace-toolbar flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-0 max-w-md">
           <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -48,7 +48,7 @@ export function AuditView({ auth, auditLogs }: Props) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by engineer, action, details..."
-            className="w-full bg-white dark:bg-[#282828] border border-slate-200 dark:border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full bg-[var(--ui-panel)] border border-slate-200 dark:border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-violet-500"
           />
         </div>
 
@@ -61,8 +61,8 @@ export function AuditView({ auth, auditLogs }: Props) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="border border-slate-200 dark:border-white/10 rounded-2xl overflow-x-auto bg-white dark:bg-[#1a1a1a] shadow-xs">
+      <div className="workspace-content flex-1 overflow-y-auto">
+        <div className="workspace-panel overflow-x-auto">
           <table aria-label="Workspace activity" className="min-w-[640px] w-full text-left border-collapse text-sm">
             <thead>
               <tr className="border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#222]">

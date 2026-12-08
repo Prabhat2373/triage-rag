@@ -1,19 +1,32 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { IncidentSuggestionState } from '../retrieval/suggestions';
 import { ChatHistorySkeleton } from './ChatHistorySkeleton';
 import { ChatInterface } from './ChatInterface';
 import { useDashboard } from '@/components/layout/DashboardContext';
 import { getSessionMessagesAction } from '@/features/chat/actions';
-import { DEFAULT_CHAT_MODEL, isChatModel, type ChatModelOption } from '../models/catalog';
+import { getDefaultChatModel, isChatModel, type ChatModelOption } from '../models/catalog';
 import type { ChatMessage, ChatSessionSummary } from '../types';
 
-type Props = { incidentSuggestions: IncidentSuggestionState; modelOptions: ChatModelOption[]; websites: { id: number; name: string }[] };
+type Props = { incidentSuggestions: IncidentSuggestionState | null; modelOptions: ChatModelOption[]; websites: { id: number; name: string }[] };
 type History = { messages: ChatMessage[]; nextCursor: number | null } | { error: string };
 
 export function CopilotPageClient(props: Props) {
   const { activeChat } = useDashboard();
+  if (!props.incidentSuggestions && props.websites.length === 0) {
+    return (
+      <section className="m-auto max-w-md p-6 text-center">
+        <h1 className="text-2xl font-semibold">Connect a website to start chatting</h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          Add a public website in Integrations and wait for its first sync to finish. Once its pages are indexed, you can ask questions about them here.
+        </p>
+        <Link href="/integrations" className="ui-button ui-button-primary mt-5">Go to Integrations</Link>
+      </section>
+    );
+  }
+
   const viewKey = activeChat.kind === 'draft' ? `draft-${activeChat.version}` : `history-${activeChat.sessionId}`;
   return <ActiveConversation key={viewKey} {...props} />;
 }
@@ -79,7 +92,7 @@ function ActiveConversation({ incidentSuggestions, modelOptions, websites }: Pro
       initialChatMessages={history?.messages ?? []}
       initialHistoryCursor={history?.nextCursor ?? null}
       activeSessionId={activeChat.sessionId}
-      selectedModel={modelOptions.some(({ id, available }) => id === selectedModel && available) ? selectedModel : DEFAULT_CHAT_MODEL}
+      selectedModel={modelOptions.some(({ id, available }) => id === selectedModel && available) ? selectedModel : getDefaultChatModel(modelOptions)}
       modelOptions={modelOptions}
       onSelectModel={setSelectedModel}
       onSessionUpdated={updateSession}

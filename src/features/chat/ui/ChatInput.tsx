@@ -6,7 +6,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { CHAT_MODELS, DEFAULT_CHAT_MODEL, type ChatModelOption } from '../models/catalog';
+import { CHAT_MODELS, getDefaultChatModel, type ChatModelOption } from '../models/catalog';
 import { MAX_CHAT_QUERY_LENGTH, type KnowledgeSource } from '../types';
 
 interface Props {
@@ -34,6 +34,30 @@ export function ChatInput({ knowledgeSource, websiteName, input, setInput, onSub
     }
   }, [input]);
 
+  useEffect(() => {
+    function focusComposerOnTyping(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey ||
+        event.altKey || [...event.key].length !== 1 || event.key.trim() === '') return;
+
+      const textarea = textareaRef.current;
+      const active = document.activeElement;
+      if (!textarea || active === textarea ||
+        active?.closest('input, textarea, select, button, a[href], [contenteditable], [role="textbox"], [role="menu"], [role="dialog"], [role="alertdialog"]') ||
+        document.querySelector('[aria-modal="true"], dialog[open]')) return;
+
+      event.preventDefault();
+      textarea.focus();
+      const draft = textarea.value;
+      textarea.setSelectionRange(draft.length, draft.length);
+      if (draft.length + event.key.length <= MAX_CHAT_QUERY_LENGTH) {
+        setInput(draft + event.key);
+      }
+    }
+
+    window.addEventListener('keydown', focusComposerOnTyping);
+    return () => window.removeEventListener('keydown', focusComposerOnTyping);
+  }, [setInput]);
+
   return (
     <div className="shrink-0 px-3 pb-3 pt-2 sm:px-6 sm:pb-5">
       <form
@@ -41,7 +65,7 @@ export function ChatInput({ knowledgeSource, websiteName, input, setInput, onSub
           event.preventDefault();
           if (!isLoading && input.trim()) onSubmit();
         }}
-        className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_8px_24px_-14px_#1e293b55] transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/15 dark:border-white/12 dark:bg-[#23202c] dark:shadow-black/30 sm:p-2.5"
+        className="copilot-composer mx-auto w-full max-w-3xl rounded-[1.375rem] border border-slate-200 bg-white p-2 transition focus-within:border-violet-400 focus-within:ring-2 focus-within:ring-violet-500/15 dark:border-white/12 dark:bg-[#23202c] sm:p-2.5"
       >
         <textarea
           ref={textareaRef}
@@ -75,7 +99,7 @@ export function ChatInput({ knowledgeSource, websiteName, input, setInput, onSub
                 {modelOptions.map((option) => (
                   <DropdownMenuRadioItem key={option.id} value={option.id} disabled={!option.available}>
                     <span className="flex flex-col">
-                      <span className="font-medium">{option.name} {option.id === DEFAULT_CHAT_MODEL && <span className="text-xs text-violet-700 dark:text-violet-300">· Default</span>}</span>
+                      <span className="font-medium">{option.name} {option.id === getDefaultChatModel(modelOptions) && <span className="text-xs text-violet-700 dark:text-violet-300">· Default</span>}</span>
                       <span className="text-xs text-slate-600 dark:text-slate-300">{option.label}</span>
                     </span>
                   </DropdownMenuRadioItem>

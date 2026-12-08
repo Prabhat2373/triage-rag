@@ -1,6 +1,7 @@
+import { parseCrawlPaths } from '@/features/integrations/websites/crawl-paths';
 import { syncWebsite } from '@/features/integrations/websites/sync';
 import { readBoundedJson } from '@/lib/http/read-json';
-import { and, eq, inArray, not, or } from 'drizzle-orm';
+import { and, eq, inArray, not, or, sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { db } from '@/db';
 import { websiteSources } from '@/db/schema';
@@ -33,6 +34,11 @@ export async function POST(request: Request) {
   const body = await readBoundedJson(request).catch(() =>
     Response.json({ error: 'Request body is too large.' }, { status: 413 }));
   if (body instanceof Response) return body;
+  const excludedPaths = body?.excludedPaths === undefined ? undefined : parseCrawlPaths(body.excludedPaths);
+  const includedPaths = body?.includedPaths === undefined ? undefined : parseCrawlPaths(body.includedPaths, true);
+  if (excludedPaths === null || includedPaths === null) {
+    return Response.json({ error: 'Enter paths like /overview or /app/*, one per line or separated by commas.' }, { status: 400 });
+  }
   const id = body?.id;
   const orgId = auth.org.id;
   try {
@@ -52,7 +58,14 @@ export async function POST(request: Request) {
         if (!paused) return Response.json({ error: 'This source is no longer syncing.' }, { status: 409 });
         return Response.json({ source: paused });
       }
+      const scopeChanges = [
+        includedPaths === undefined ? undefined : sql`${websiteSources.includedPaths} IS DISTINCT FROM ARRAY[${sql.join(includedPaths.map((path) => sql`${path}`), sql`, `)}]::text[]`,
+        excludedPaths === undefined ? undefined : sql`${websiteSources.excludedPaths} IS DISTINCT FROM ARRAY[${sql.join(excludedPaths.map((path) => sql`${path}`), sql`, `)}]::text[]`,
+      ];
+      const scopeChanged = or(...scopeChanges);
       [source] = await db.update(websiteSources).set({
+        includedPaths, excludedPaths,
+        sections: scopeChanged ? sql`CASE WHEN ${scopeChanged} THEN 0 ELSE ${websiteSources.sections} END` : undefined,
         status: 'queued', pages: 0, error: null, updatedAt: new Date(),
       }).where(and(owned, or(not(inArray(websiteSources.status, ['queued', 'syncing'])), expiredWebsiteSync))).returning();
       if (!source) return Response.json({ error: 'The source is unavailable or already syncing.' }, { status: 409 });
@@ -63,7 +76,7 @@ export async function POST(request: Request) {
         return Response.json({ error: 'Enter a name and a public HTTPS website or sitemap URL without a query string.' }, { status: 400 });
       }
       url.hash = '';
-      [source] = await db.insert(websiteSources).values({ orgId, name, url: url.href, updatedAt: new Date() }).returning();
+      [source] = await db.insert(websiteSources).values({ orgId, name, url: url.href, includedPaths, excludedPaths, updatedAt: new Date() }).returning();
     }
     if (process.env.WEBSITE_SYNC_WORKER !== 'true') after(() => syncWebsite(source));
     return Response.json({ source }, { status: 202 });

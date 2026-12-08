@@ -1,3 +1,4 @@
+import { incidentsEnabled } from '@/features/incidents/config';
 import { isDemoMode } from '@/features/demo/config';
 import { getAuthContext } from '@/features/accounts/session';
 import { listChatSessions } from '@/features/chat/conversation/session-list';
@@ -22,9 +23,11 @@ export default async function DashboardLayout({
     redirect('/login');
   }
 
-  const [chatHistory, [{ total: incidentCount }]] = await Promise.all([
+  const [chatHistory, incidentCount] = await Promise.all([
     listChatSessions(auth),
-    db.select({ total: count() }).from(tickets).where(eq(tickets.orgId, auth.org.id)),
+    incidentsEnabled()
+      ? db.select({ total: count() }).from(tickets).where(eq(tickets.orgId, auth.org.id)).then(([row]) => row.total)
+      : null,
   ]);
 
   return (

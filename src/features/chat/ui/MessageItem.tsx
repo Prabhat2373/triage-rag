@@ -67,7 +67,7 @@ export function MessageItem({
         {/* Message Content */}
         <div className="text-sm leading-6 text-slate-800 dark:text-slate-100">
           {isStreaming && !message.content ? (
-            <ResponseProgress sourceCount={message.sources?.length} />
+            <ResponseProgress preparingAnswer={message.sources !== undefined} />
           ) : (
             <>
               {message.content && <MarkdownRenderer content={message.content} sources={message.sources} onCitationClick={onCitationClick} />}

@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
 import { BlockList } from 'node:net';
 import { gunzipSync } from 'node:zlib';
+import { matchesCrawlPath } from './crawl-paths';
 import { publicWebsiteUrl } from './destination';
 
 const blocked = new BlockList();
@@ -92,12 +93,15 @@ export async function crawlWebsite(
   signal: AbortSignal,
   progress: (pages: number) => Promise<void>,
   readPage = fetchPage,
+  excludedPaths: readonly string[] = [],
+  includedPaths: readonly string[] = [],
 ) {
   const queue: { url: URL; optional: boolean }[] = [];
   const seen = new Set<string>();
   const sections: { url: string; title: string; heading: string; body: string }[] = [];
   let pages = 0;
   let failures = 0;
+  const failedPaths = new Set<string>();
   let limited = false;
   const sitemapOnly = /\.xml(?:\.gz)?$/i.test(start.pathname);
 
@@ -105,6 +109,8 @@ export async function crawlWebsite(
     try {
       const url = publicWebsiteUrl(new URL(decode(raw.trim()), from).href);
       if (!url || url.origin !== start.origin || url.search) return;
+      if (matchesCrawlPath(url.pathname, excludedPaths)) return;
+      if (includedPaths.length && !matchesCrawlPath(url.pathname, includedPaths, true)) return;
       if (url.pathname === '/robots.txt' && !optional) return;
       if (/\.[a-z0-9]+$/i.test(url.pathname) &&
           !/\.(?:html?|xml(?:\.gz)?)$/i.test(url.pathname) && url.pathname !== '/robots.txt') return;
@@ -121,10 +127,14 @@ export async function crawlWebsite(
     }
   }
 
-  enqueue(start.href, start);
-  if (!sitemapOnly) {
-    enqueue('/robots.txt', start, true);
-    enqueue('/sitemap.xml', start, true);
+  if (includedPaths.length) {
+    for (const rule of includedPaths) enqueue(rule.replace(/\/\*$/, ''), start);
+  } else {
+    enqueue(start.href, start);
+    if (!sitemapOnly) {
+      enqueue('/robots.txt', start, true);
+      enqueue('/sitemap.xml', start, true);
+    }
   }
 
   while (queue.length) {
@@ -137,7 +147,10 @@ export async function crawlWebsite(
     for (const [index, result] of results.entries()) {
       const { url, optional } = batch[index];
       if (result.status === 'rejected') {
-        if (!optional) failures++;
+        if (!optional) {
+          failures++;
+          if (failedPaths.size < 6) failedPaths.add(url.pathname.slice(0, 160));
+        }
         continue;
       }
       const { body, redirect } = result.value;
@@ -156,7 +169,7 @@ export async function crawlWebsite(
       }
       if (!/<(?:!doctype\s+html|html|head|body|main|article|a)\b/i.test(body)) continue;
 
-      const links = sitemapOnly ? [] : body.matchAll(/<a\b[^>]*?\s+href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi);
+      const links = sitemapOnly && !includedPaths.length ? [] : body.matchAll(/<a\b[^>]*?\s+href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi);
       for (const match of links) {
         enqueue(match[1] ?? match[2] ?? match[3], url);
       }
@@ -193,5 +206,5 @@ export async function crawlWebsite(
     }
     if (pages !== previousPages) await progress(pages);
   }
-  return { pages, sections, failures, limited };
+  return { pages, sections, failures, failedPaths: [...failedPaths], limited };
 }

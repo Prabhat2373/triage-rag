@@ -8,7 +8,7 @@ export function SettingsLayout({ organizationName, canManageMembers, children }:
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-zinc-50 dark:bg-[#16151b]">
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto workspace-page">
       <div className="mx-auto max-w-6xl px-4 py-7 sm:px-8 lg:py-10">
         <header className="mb-8 border-b border-zinc-200 pb-6 dark:border-white/10">
           <p className="mb-2 flex items-center gap-2 text-sm font-medium text-violet-700 dark:text-violet-300">
@@ -19,7 +19,7 @@ export function SettingsLayout({ organizationName, canManageMembers, children }:
 
         <div className="grid gap-6 lg:grid-cols-[160px_minmax(0,1fr)] lg:gap-8">
           <SettingsNavigation canManageMembers={canManageMembers} />
-          <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-7 dark:border-white/10 dark:bg-[#201e28]">
+          <div className="min-w-0 workspace-panel p-5 sm:p-7">
             {children}
           </div>
         </div>

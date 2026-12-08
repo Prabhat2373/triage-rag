@@ -5,7 +5,13 @@ export const CHAT_MODELS = [
   { id: 'gemini-3.5-flash-lite', provider: 'google', name: 'Gemini 3.5 Flash-Lite', label: 'Sends your question and matching incident excerpts to Gemini' },
 ] as const;
 
-export const DEFAULT_CHAT_MODEL = CHAT_MODELS[0].id;
+export const DEFAULT_CHAT_MODEL = 'gemini-3.5-flash-lite';
+
+export function getDefaultChatModel(options: readonly ChatModelOption[]): ChatModelId {
+  return options.find(({ id, available }) => id === DEFAULT_CHAT_MODEL && available)?.id
+    ?? options.find(({ available }) => available)?.id
+    ?? DEFAULT_CHAT_MODEL;
+}
 
 export type ChatModelId = typeof CHAT_MODELS[number]['id'];
 export type ChatProviderId = typeof CHAT_MODELS[number]['provider'];

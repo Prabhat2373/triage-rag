@@ -1,3 +1,4 @@
+import { incidentsEnabled } from '@/features/incidents/config';
 import { getAuthContext } from '@/features/accounts/session';
 import { db } from '@/db';
 import { githubConnections, integrations } from '@/db/schema';
@@ -25,9 +26,10 @@ export default async function IntegrationsPage() {
     .where(eq(integrations.orgId, auth.org.id))
     .orderBy(desc(integrations.createdAt));
 
-  const [githubConnection] = await db.select({
+  const enableIncidents = incidentsEnabled();
+  const [githubConnection] = enableIncidents ? await db.select({
     owner: githubConnections.owner, repo: githubConnections.repo, label: githubConnections.label,
-  }).from(githubConnections).where(eq(githubConnections.orgId, auth.org.id)).limit(1);
+  }).from(githubConnections).where(eq(githubConnections.orgId, auth.org.id)).limit(1) : [];
 
-  return <IntegrationsView auth={auth} integrations={integrationsList} githubConnection={githubConnection} />;
+  return <IntegrationsView incidentsEnabled={enableIncidents} auth={auth} integrations={integrationsList} githubConnection={githubConnection} />;
 }

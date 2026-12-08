@@ -27,16 +27,18 @@ export async function syncWebsite(source: typeof websiteSources.$inferSelect) {
   }, 2000);
   try {
     const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(275_000)]);
-    const { pages, sections: crawledSections, failures, limited } = await crawlWebsite(new URL(source.url), signal, async (pages) => {
+    const { pages, sections: crawledSections, failures, failedPaths, limited } = await crawlWebsite(new URL(source.url), signal, async (pages) => {
       await db.update(websiteSources).set({ pages }).where(syncing);
-    });
+    }, undefined, started.excludedPaths, started.includedPaths);
     const sections = crawledSections.map(({ title, heading, body, ...section }) => ({
       ...section, title: sanitizeText(title).sanitized, heading: sanitizeText(heading).sanitized,
       body: sanitizeText(body).sanitized,
     }));
     if (limited) throw new Error('The website exceeded the crawl size limit. Try a smaller sitemap.');
+    const unreadable = failures ? `Could not read ${failures} page${failures === 1 ? '' : 's'}: ${failedPaths.join(', ')}${failures > failedPaths.length ? ', …' : ''}.` : '';
+    if (!sections.length && unreadable) throw new Error(unreadable);
     if (!sections.length) throw new Error('No readable HTML content was found. Try a docs page or sitemap with server-rendered content.');
-    const warnings = failures ? [`${failures} linked pages could not be read.`] : [];
+    const warnings = unreadable ? [unreadable] : [];
     let embeddings: number[][] = [];
     const provider = websiteEmbeddingProvider();
     if (canEmbedWebsite(provider)) {

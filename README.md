@@ -40,6 +40,12 @@ Open [localhost:4000](http://localhost:4000) and register a workspace. In Knowle
 
 Chat uses PostgreSQL sessions and secure production cookies. Deploy behind HTTPS and apply request rate limits at the gateway for sign-in, registration, and chat. Webhooks are optional outbound connections. The current allowlist covers Slack incoming webhooks and legacy Teams connectors. Seeded placeholder URLs and the PagerDuty connector are simulated.
 
+## Use only public website sources
+
+Set `ENABLE_INCIDENTS=false` in the server environment and restart or redeploy the app. Go to **Integrations → Data sources** to add a public website. Once its pages are indexed, the copilot selects the first available website and lets you switch between indexed websites. If there are no indexed websites, the copilot links to Integrations.
+
+Website-only mode disables the incident knowledge base, incident search, incident imports, and the sample incident demo. Existing incidents and chat transcripts are retained. Set `ENABLE_INCIDENTS=true` or omit the variable to use both incidents and websites.
+
 ## Enable Gemini
 
 Add `GOOGLE_GENERATIVE_AI_API_KEY=your_key_here` to your local `.env.local` and restart the app. Select **Gemini 3.5 Flash-Lite** in the chat composer. Keep the key on the server and out of version control. The app sends the redacted question, relevant follow-up context, and matching incident excerpts to Google only when Gemini is selected. Gemini mode searches incident text directly in PostgreSQL. To opt in to Gemini semantic indexing, set `GEMINI_INDEX_INCIDENTS=true`. Run `node --import tsx scripts/index-gemini-incidents.ts` on a schedule with the same environment as the app. The job sends redacted incident text to Google and fills the separate embedding index in batches. PostgreSQL keyword search remains available if Google embeddings are unavailable or find no close match. Gemini chat works with Ollama stopped. Local models continue to use the Ollama index.
@@ -108,9 +114,11 @@ For an existing database, apply the website schema before deploying the code:
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-sources.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-embeddings.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-embedding-provider.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-excluded-paths.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/add-website-included-paths.sql
 ```
 
-Open **Integrations → Data sources → Public websites**, enter a name and a public HTTPS website or sitemap URL, then select **Add and sync**. For example, add `https://admindoc.stackconsole.io/` as **StackConsole Admin Docs**. Once indexed, choose the source by name in the chat header. **Sync again** refreshes the index while preserving the previous version until the refresh succeeds. GitHub issue imports remain available under **Data sources** and can be searched through **Incidents**.
+Open **Integrations → Data sources → Public websites**, enter a name and a public HTTPS website or sitemap URL, then select **Add and sync**. For example, add `https://admindoc.stackconsole.io/` as **StackConsole Admin Docs**. Once indexed, choose the source by name in the chat header. Use **Included paths** and **Excluded paths** when adding a site, or choose **Edit crawl paths** on an existing source. Enter one path per line, such as `/docs` or `/app/*`. Included paths match exact pages. Add `/*` to include descendants. With includes set, the crawler starts at those paths and fetches only matching URLs. Excluded paths match the exact path and its descendants. Leave included paths blank for site-wide search. Excluded paths take priority. Changing the rules pauses search for that source until a crawl using the new rules succeeds. **Sync again** refreshes the index while preserving the previous version until the refresh succeeds. GitHub issue imports remain available under **Data sources** and can be searched through **Incidents**.
 
 A sync reads up to 1,000 same-origin URLs and has a 275-second crawl and indexing budget. Website embeddings default to Gemini when `GOOGLE_GENERATIVE_AI_API_KEY` is configured. Set `WEBSITE_EMBEDDING_PROVIDER=ollama` to use local embeddings. Run `ollama pull nomic-embed-text` on the Ollama host and ensure the app server can reach it. Use **Sync again** after changing providers to regenerate the website vectors. Chat combines semantic and keyword rankings when embeddings are available. For larger websites, use a sitemap that lists only the pages you want to index. Pages must expose their content in the HTML response. The app reports when a crawl reaches a limit.
 

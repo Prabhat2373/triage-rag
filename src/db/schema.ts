@@ -191,6 +191,8 @@ export function documentationSearchVector(columns: Record<'title' | 'heading' | 
 }
 
 export const websiteSources = pgTable('website_sources', {
+  includedPaths: text('included_paths').array().notNull().default(sql`'{}'::text[]`),
+  excludedPaths: text('excluded_paths').array().notNull().default(sql`'{}'::text[]`),
   id: serial('id').primaryKey(),
   orgId: integer('org_id').notNull().references(() => organizations.id),
   name: text('name').notNull(),

@@ -26,21 +26,21 @@ export function ObservabilityView({ auth, evaluations, retrievalLatencies, avail
   const percentile95 = sortedLatencies[Math.ceil(sortedLatencies.length * 0.95) - 1];
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-[#212121]">
-      <div className="p-6 border-b border-slate-200 dark:border-white/10">
+    <div className="workspace-page min-w-0 flex-1 flex flex-col overflow-hidden">
+      <div className="workspace-heading">
         <div className="flex items-center gap-2 mb-1">
-          <Activity className="h-5 w-5 text-indigo-500" />
-          <h1 className="text-xl font-semibold tracking-tight text-slate-950 dark:text-white">Copilot performance</h1>
+          <Activity className="size-5 shrink-0 text-violet-700 dark:text-violet-300" />
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl text-slate-950 dark:text-white">Copilot performance</h1>
         </div>
         <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           See how quickly the copilot finds incidents and how useful people find the answers in {auth.org.name}.
         </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      <div className="workspace-content flex-1 overflow-y-auto space-y-6">
         {/* KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1a] shadow-xs">
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-[var(--ui-panel)] shadow-xs">
             <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
               Helpful answers
             </span>
@@ -50,7 +50,7 @@ export function ObservabilityView({ auth, evaluations, retrievalLatencies, avail
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1a] shadow-xs">
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-[var(--ui-panel)] shadow-xs">
             <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
               Average search time
             </span>
@@ -60,7 +60,7 @@ export function ObservabilityView({ auth, evaluations, retrievalLatencies, avail
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1a] shadow-xs">
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-[var(--ui-panel)] shadow-xs">
             <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
               Available models
             </span>
@@ -70,7 +70,7 @@ export function ObservabilityView({ auth, evaluations, retrievalLatencies, avail
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1a] shadow-xs">
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-[var(--ui-panel)] shadow-xs">
             <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">
               Search method
             </span>
@@ -82,7 +82,7 @@ export function ObservabilityView({ auth, evaluations, retrievalLatencies, avail
         </div>
 
         {/* Live Human Evaluations Table */}
-        <div className="border border-slate-200 dark:border-white/10 rounded-2xl overflow-x-auto bg-white dark:bg-[#1a1a1a] shadow-xs">
+        <div className="workspace-panel overflow-x-auto">
           <div className="p-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
             <h3 className="font-semibold text-base text-slate-900 dark:text-white">Recent feedback</h3>
             <span className="text-[11px] text-slate-400 font-mono">{evaluations.length} records</span>

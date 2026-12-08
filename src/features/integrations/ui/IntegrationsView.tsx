@@ -11,12 +11,13 @@ import type { Integration } from '@/db/schema';
 import type { AuthContext } from '@/features/accounts/session';
 
 interface Props {
+  incidentsEnabled: boolean;
   githubConnection?: GitHubConnection;
   auth: AuthContext;
   integrations: Pick<Integration, 'id' | 'type' | 'name' | 'enabled' | 'events'>[];
 }
 
-export function IntegrationsView({ auth, integrations, githubConnection }: Props) {
+export function IntegrationsView({ auth, integrations, githubConnection, incidentsEnabled }: Props) {
   const formId = useId();
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
@@ -61,12 +62,12 @@ export function IntegrationsView({ auth, integrations, githubConnection }: Props
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-[#212121]">
-      <div className="p-6 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+    <div className="workspace-page min-w-0 flex-1 flex flex-col overflow-hidden">
+      <div className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Webhook className="h-5 w-5 text-indigo-500" />
-            <h1 className="text-xl font-semibold tracking-tight text-slate-950 dark:text-white">Connected tools</h1>
+            <Webhook className="size-5 shrink-0 text-violet-700 dark:text-violet-300" />
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl text-slate-950 dark:text-white">Connected tools</h1>
           </div>
           <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Connect incident sources and send workspace notifications for {auth.org.name}.
@@ -76,7 +77,7 @@ export function IntegrationsView({ auth, integrations, githubConnection }: Props
         {auth.isAdmin && (
           <button
             onClick={() => { setSaveError(''); setIsAddOpen(true); }}
-            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+            className="ui-button ui-button-primary shrink-0"
           >
             <Plus className="h-4 w-4" />
             Add webhook
@@ -84,10 +85,10 @@ export function IntegrationsView({ auth, integrations, githubConnection }: Props
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-4">
+      <div className="workspace-content flex-1 overflow-y-auto space-y-4">
         <h2 className="text-base font-semibold">Data sources</h2>
         <WebsiteSources canManage={auth.canManageIntegrations} />
-        <GitHubImport canManage={auth.canManageIntegrations} connection={githubConnection} />
+        {incidentsEnabled && <GitHubImport canManage={auth.canManageIntegrations} connection={githubConnection} />}
         <h2 className="pt-2 text-base font-semibold">Notification webhooks</h2>
         {integrations.length === 0 && <p className="rounded-xl border border-dashed border-[var(--ui-line)] p-4 text-sm text-slate-600 dark:text-slate-300">No webhooks connected yet.</p>}
         {testResult && (
@@ -107,7 +108,7 @@ export function IntegrationsView({ auth, integrations, githubConnection }: Props
           {integrations.map((item) => (
             <div
               key={item.id}
-              className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1a] shadow-xs flex flex-col justify-between"
+              className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-[var(--ui-panel)] shadow-xs flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
